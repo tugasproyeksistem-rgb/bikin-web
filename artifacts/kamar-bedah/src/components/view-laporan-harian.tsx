@@ -498,7 +498,8 @@ export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, up
   const riwayat = [...laporanList].sort(urutLaporanTurun).slice(0, 8);
   const daftarPerawat: string[] = Array.from(new Set<string>((staff || []).filter((x: any) => x.type !== "surgeon" && x.type !== "anesthesiologist").map((x: any) => String(x.name || "").split(",")[0].trim()).filter(Boolean))).sort((a: string, b: string) => a.localeCompare(b, "id"));
   return (
-    <div style={{ paddingBottom: 24 }}>
+    <div className="kb-lap-2kol" style={{ paddingBottom: 24 }}>
+      <div className="kb-lap-kiri">
       
 
       <Card>
@@ -618,12 +619,6 @@ export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, up
         <Btn full onClick={keAtasPreview}><IkMata size={16} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Lihat preview laporan</Btn>
       </Card>
 
-      <RiwayatBulanan judul="Riwayat per bulan" items={itemRiwayat} role={role} sibuk={busy}
-        kosongTeks="Belum ada laporan harian tersimpan di bulan ini."
-        onBuka={(it: any) => { setLihatSaja(true); setPratinjau(it.data); window.scrollTo({ top: 0, behavior: "smooth" }); }}
-        onUnduh={unduhRiwayat}
-        onHapus={(it: any) => hapus(it.data)}
-        onExcelBulan={excelBulan} />
       <Card style={{ marginTop: 12 }}>
         <SH label="Unduh Excel per tanggal / bulan / tahun" />
         <div style={{ marginTop: 12 }}>
@@ -636,6 +631,15 @@ export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, up
           </div>
         </div>
       </Card>
+      </div>
+      <div className="kb-lap-kanan">
+      <RiwayatBulanan judul="Riwayat per bulan" items={itemRiwayat} role={role} sibuk={busy}
+        kosongTeks="Belum ada laporan harian tersimpan di bulan ini."
+        onBuka={(it: any) => { setLihatSaja(true); setPratinjau(it.data); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+        onUnduh={unduhRiwayat}
+        onHapus={(it: any) => hapus(it.data)}
+        onExcelBulan={excelBulan} />
+      </div>
     </div>
   );
 }

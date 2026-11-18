@@ -489,7 +489,8 @@ export function ViewLaporanKepalaJaga({ ops, roster, staff, showToast, role, pri
   };
 
   return (
-    <div style={{ paddingBottom: 24 }}>
+    <div className="kb-lap-2kol" style={{ paddingBottom: 24 }}>
+      <div className="kb-lap-kiri">
       <Card>
         <SH label="Laporan Kepala Jaga" />
         <LF label="Tanggal laporan">
@@ -555,12 +556,15 @@ export function ViewLaporanKepalaJaga({ ops, roster, staff, showToast, role, pri
         <div ref={lembarRef} style={{ width: 794 }}><Lembar2 d={tampil} mask={mask} cytoIds={cytoIds} /></div>
       </div>
 
+      </div>
+      <div className="kb-lap-kanan">
       <RiwayatBulanan judul="Riwayat tersimpan per bulan" items={itemRiwayat} role={role} sibuk={busy}
         kosongTeks="Belum ada laporan kepala jaga tersimpan di bulan ini."
         onBuka={(it: any) => { setLihat(it.data); window.scrollTo({ top: 0, behavior: "smooth" }); }}
         onUnduh={unduhRiwayat}
         onHapus={(it: any) => hapus(it.data)}
         onExcelBulan={excelBulan} />
+      </div>
     </div>
   );
 }

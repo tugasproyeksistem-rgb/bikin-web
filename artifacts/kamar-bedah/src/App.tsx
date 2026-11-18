@@ -5866,6 +5866,14 @@ export default function App() {
         #root{max-width:none!important;}
         .kbShell{max-width:none!important;border-radius:0!important;min-height:100vh!important;}
       }
+
+      /* ── Laporan: riwayat kolom kanan (patch150) ── */
+      @media(min-width:1280px){
+        .kb-lap-2kol{display:flex;gap:16px;align-items:flex-start;}
+        .kb-lap-kiri{flex:1;min-width:0;}
+        .kb-lap-kanan{width:360px;flex:none;}
+        .kb-lap-kanan>*{margin-top:0!important;}
+      }
     `;
     document.head.appendChild(s);
     return()=>{const el=document.getElementById(id);if(el)el.remove();};
