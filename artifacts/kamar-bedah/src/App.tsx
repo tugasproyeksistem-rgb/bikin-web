@@ -243,6 +243,7 @@ import { MonitoringPengingat } from "./components/monitoring-pengingat";
 import { UpdateBanner } from "./components/update-banner";
 import { ViewPengumuman } from "./components/view-pengumuman";
 import { HomeRingkas } from "./components/home-ringkas";
+import { PembaruanBanner } from "./components/pembaruan-banner";
 // Catatan: __ocrSelfTest tidak perlu diimpor eksplisit — mengimpor nama lain
 // dari ocr-matching.ts (file yang sama) sudah memicu window.__ocrSelfTest
 // terpasang otomatis saat modul itu dievaluasi.
@@ -7101,6 +7102,7 @@ export default function App() {
           <MonitoringPengingat entries={monitoringEntries} setTab={setTab}/>
           <MutuNotif role={role} setTab={setTab} showToast={showToast}/>
           <BesetBanner setTab={setTab}/>
+          <PembaruanBanner/>
 
           <HomeRingkas ops={ops}/>
 
