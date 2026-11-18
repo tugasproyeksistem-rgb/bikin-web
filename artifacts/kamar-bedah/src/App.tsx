@@ -5859,6 +5859,13 @@ export default function App() {
         .kb-sidebar-btn{font-size:14px;padding:12px 16px;}
         .kb-content{padding:28px 40px 48px;}
       }
+
+      /* ── Full layar desktop (patch149) ── */
+      @media(min-width:1024px){
+        body{padding:0!important;}
+        #root{max-width:none!important;}
+        .kbShell{max-width:none!important;border-radius:0!important;min-height:100vh!important;}
+      }
     `;
     document.head.appendChild(s);
     return()=>{const el=document.getElementById(id);if(el)el.remove();};
