@@ -242,6 +242,7 @@ import { ImplanPengingat } from "./components/implan-pengingat";
 import { MonitoringPengingat } from "./components/monitoring-pengingat";
 import { UpdateBanner } from "./components/update-banner";
 import { ViewPengumuman } from "./components/view-pengumuman";
+import { PembaruanAdmin } from "./components/pembaruan-admin";
 import { HomeRingkas } from "./components/home-ringkas";
 import { PembaruanBanner } from "./components/pembaruan-banner";
 // Catatan: __ocrSelfTest tidak perlu diimpor eksplisit — mengimpor nama lain
@@ -7278,7 +7279,7 @@ export default function App() {
       {tab==="daftar"     && <ViewDaftar pendingEditOp={pendingEditOp} clearPendingEditOp={()=>setPendingEditOp(null)} saveOpFn={saveOpFn} autoSaveOcrBatch={autoSaveOcrBatch} staff={staff} setTab={setTab} templates={templates} setTemplates={setTemplates} showToast={showToast}/>}
       {tab==="laporan"    && <LaporanPilihTab roster={roster} ops={ops} staff={staff} showToast={showToast} role={role} privacyMode={privacyMode} upsertOneToSupa={upsertOneToSupa} deleteFromSupa={deleteFromSupa} dbxCfg={dbxCfg} tertulis={<ViewLaporan ops={ops} staff={staff} roster={roster} showToast={showToast} role={role} privacyMode={privacyMode}/>}/>}
       {tab==="laporan_harian" && <LaporanOKTab roster={roster} ops={ops} staff={staff} showToast={showToast} role={role} privacyMode={privacyMode} upsertOneToSupa={upsertOneToSupa} deleteFromSupa={deleteFromSupa} dbxCfg={dbxCfg}/>}
-      {tab==="pengumuman" && <ViewPengumuman staff={staff} showToast={showToast} role={role}/>}
+      {tab==="pengumuman" && <><ViewPengumuman staff={staff} showToast={showToast} role={role}/><PembaruanAdmin role={role} showToast={showToast}/></>}
       {tab==="implant_mata" && !tabTerkunci("implant_mata", role) && <ViewImplan kelompok="mata" ops={ops} showToast={showToast} role={role} privacyMode={privacyMode} upsertOneToSupa={upsertOneToSupa} dbxCfg={dbxCfg}/>}
       {tab==="implant_hernia" && !tabTerkunci("implant_hernia", role) && <ViewImplan kelompok="hernia" ops={ops} showToast={showToast} role={role} privacyMode={privacyMode} upsertOneToSupa={upsertOneToSupa} dbxCfg={dbxCfg}/>}
       {tab==="implant_tulang" && !tabTerkunci("implant_tulang", role) && <ViewImplan kelompok="tulang" ops={ops} showToast={showToast} role={role} privacyMode={privacyMode} upsertOneToSupa={upsertOneToSupa} dbxCfg={dbxCfg}/>}
