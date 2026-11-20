@@ -182,7 +182,7 @@ export const htmlLembar = (f: Record<string, string>, rek: Rek): string => {
     "<tr><td style=\"" + TD + "\"><b>Kamar</b> : " + cek(rek.kamar === "Kecil") + " Kecil &nbsp; " + cek(rek.kamar === "Sedang") + " Sedang &nbsp; " + cek(rek.kamar === "Besar") + " Besar &nbsp; " + cek(rek.kamar === "Khusus") + " Khusus</td></tr></table>";
   const tiga =
     "<table style=\"width:100%;border-collapse:collapse;" + kotak + "border-top:0\"><tr>" +
-    "<td style=\"width:36%;vertical-align:top;padding:2px 4px;border-right:1px solid #000\">" + judul("Obat-obat Anaesthesi :") + kolomBaris(rek.anest, 4) + judul("Lain - Lain :") + kolomBaris(rek.lain, 3) + "</td>" +
+    "<td style=\"width:36%;vertical-align:top;padding:2px 4px;border-right:1px solid #000\">" + judul("Obat-obat Anaesthesi :") + kolomBaris(rek.anest, 4) + judul("Bahan Habis Pakai :") + kolomBaris(rek.lain, 3) + "</td>" +
     "<td style=\"width:32%;vertical-align:top;padding:2px 4px;border-right:1px solid #000\">" + kolomBaris(rek.tengah, 4) + "</td>" +
     "<td style=\"width:32%;vertical-align:top;padding:2px 4px\">" + judul("Implant :") + kolomBaris(rek.implant.map(kePrint), 10) + judul("Benang :") + kolomBaris(rek.benang, 10) + judul("Lain lain :") + barisKosongSaja(6) + "</td></tr></table>";
   return "<div style=\"font-family:Arial,Helvetica,sans-serif;color:#000\">" + atas + baris1 + kotakPasien + kotakOperator + kotakDiagnosa + kotakBedah + tiga + "</div>";
@@ -468,7 +468,7 @@ export function ViewRekening({ ops, showToast, privacyMode, upsertOneToSupa, rol
       ["Bagian", "Nama", "Jumlah", "Satuan"],
     ];
     const tambah = (bag: string, a: Baris[]) => a.forEach((r) => rows.push([bag, labelBaris(r), nilaiBaris(r), r.u]));
-    tambah("Obat anaesthesi", rek.anest); tambah("Cairan dan alat", rek.tengah); tambah("Lain-lain", rek.lain);
+    tambah("Obat anaesthesi", rek.anest); tambah("Cairan dan alat", rek.tengah); tambah("Bahan Habis Pakai", rek.lain);
     rek.implant.forEach((i) => rows.push(["Implant", i.nama, i.jumlah, ""]));
     tambah("Benang", rek.benang);
     const ws = XLSX.utils.aoa_to_sheet(rows);
@@ -546,7 +546,7 @@ export function ViewRekening({ ops, showToast, privacyMode, upsertOneToSupa, rol
 
           <Seksi judul="Obat-obat Anaesthesi" rows={rek.anest} ubah={(r) => ubahRek({ anest: r })} master={master.anest} simpan={admin ? (r) => simpanKeDaftar("anest", r) : undefined} />
           <Seksi judul="Cairan, set, dan alat" rows={rek.tengah} ubah={(r) => ubahRek({ tengah: r })} master={master.tengah} simpan={admin ? (r) => simpanKeDaftar("tengah", r) : undefined} simpanPilihan={admin ? (r) => simpanPilihan("tengah", r) : undefined} />
-          <Seksi judul="Lain-lain" rows={rek.lain} ubah={(r) => ubahRek({ lain: r })} master={master.lain} simpan={admin ? (r) => simpanKeDaftar("lain", r) : undefined} />
+          <Seksi judul="Bahan Habis Pakai" rows={rek.lain} ubah={(r) => ubahRek({ lain: r })} master={master.lain} simpan={admin ? (r) => simpanKeDaftar("lain", r) : undefined} />
 
           <div style={{ marginTop: 14 }}>
             <div style={{ fontWeight: 800, color: KEL, fontSize: 14, marginBottom: 8 }}>Implant</div>
