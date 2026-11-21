@@ -2536,8 +2536,8 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
                   2 aksi sekunder kecil di bawahnya agar UI tidak crowded.
                   Import Excel & Download Excel tetap tersedia tapi tidak
                   mengambil visual weight yang sama dengan aksi utama. */}
-              <div style={{marginBottom:14}}>
-                <Btn full onClick={()=>{stopActiveSelfieStream();setIsLoadingSelfie(false);setShowManualKeluar(false);setEditRow(null);setQuickLemburMode(false);setRowForm({jenisEntri:"kerja",tanggalAwal:"",tanggalAkhir:"",jamMasuk:"",jamKeluar:"",jumlahJamAmbil:"",keperluanLembur:"",keterangan:"",ttd:""});}} style={{marginBottom:8,padding:"14px",fontSize:15,fontWeight:800}}><IkTambah size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Tambah Baris Lembur</Btn>
+              <div className="kb-tambah-lembur" style={{marginBottom:14}}>
+                <Btn full onClick={()=>{stopActiveSelfieStream();setIsLoadingSelfie(false);setShowManualKeluar(false);setEditRow(null);setQuickLemburMode(false);setRowForm({jenisEntri:"",tanggalAwal:"",tanggalAkhir:"",jamMasuk:"",jamKeluar:"",jumlahJamAmbil:"",keperluanLembur:"",keterangan:"",ttd:""});}} style={{marginBottom:8,padding:"14px",fontSize:15,fontWeight:800}}><IkTambah size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Tambah Baris Lembur</Btn>
                 <div style={{display:"flex",gap:8}}>
                   <button onClick={()=>fileRef.current?.click()} style={{flex:1,background:"#F4F6F8",border:`1px solid ${C.b}`,borderRadius:10,color:C.tL,fontSize:11,fontWeight:700,padding:"8px 10px",cursor:"pointer",fontFamily:"inherit"}}><IkUnduh size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Import Excel</button>
                   <input ref={fileRef} type="file" accept=".xlsx,.xls" style={{display:"none"}} onChange={e=>{const f=e.target.files?.[0];if(f)handleImportJadwal(f);e.target.value="";}}/>
@@ -2549,31 +2549,28 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
               {Object.keys(rowForm).length > 0 && (
                 <Card style={{marginBottom:14,background:"#F0FFF8",border:`1.5px solid ${C.p}33`}}>
                   <SH label={editRow?"Edit Baris":"Tambah Baris Lembur"} color={C.p}/>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-                    <div style={{gridColumn:"1 / -1"}}>
-                      <LF label="Jenis Entri" req>
-                        <select
-                          style={iS}
-                          value={rowForm.jenisEntri||"kerja"}
-                          onChange={e=>setRowForm((p:any)=>({...p,jenisEntri:e.target.value}))}
-                        >
-                          <option value="kerja">Kerja Lembur</option>
-                          <option value="ambil">Pengambilan Lembur</option>
-                        </select>
-                      </LF>
-                    </div>
-                    <LF label="Tanggal Awal Lembur (opsional, bisa diisi nanti)">
+                  <div className={rowForm.jenisEntri===""?"kb-pilih-jenis":undefined} style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+                    {(()=>{
+                      const jp = rowForm.jenisEntri === "" ? "" : (rowForm.jenisEntri || "kerja");
+                      const hariIni = (()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");})();
+                      const jamSkrg = new Date().toTimeString().slice(0,5);
+                      return (
+                        <div style={{gridColumn:"1 / -1"}}>
+                          <div style={{fontSize:12,fontWeight:700,color:C.tL,marginBottom:6}}>{jp===""?"Pilih jenis input":"Jenis input"}</div>
+                          <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+                            <button type="button" onClick={()=>setRowForm((p:any)=>({...p,jenisEntri:"kerja"}))} style={{flex:"1 1 160px",padding:"18px 12px",borderRadius:14,border:"none",cursor:"pointer",fontSize:16,fontWeight:800,color:"#fff",background:"linear-gradient(135deg,#0F766E,#14B8A6)",boxShadow:jp==="kerja"?"0 0 0 4px rgba(20,184,166,.35), 0 6px 16px rgba(15,118,110,.35)":"0 4px 12px rgba(15,118,110,.25)",opacity:jp==="ambil"?0.5:1}}>Input Lembur</button>
+                            <button type="button" onClick={()=>setRowForm((p:any)=>({...p,jenisEntri:"ambil",tanggalAwal:p.tanggalAwal||hariIni,jamPengambilan:p.jamPengambilan||jamSkrg}))} style={{flex:"1 1 160px",padding:"18px 12px",borderRadius:14,border:"none",cursor:"pointer",fontSize:16,fontWeight:800,color:"#fff",background:"linear-gradient(135deg,#F97316,#EA580C)",boxShadow:jp==="ambil"?"0 0 0 4px rgba(249,115,22,.35), 0 6px 16px rgba(234,88,12,.35)":"0 4px 12px rgba(234,88,12,.25)",opacity:jp==="kerja"?0.5:1}}>Input Ambil Jam Lembur</button>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    <LF label={(rowForm.jenisEntri||"kerja")==="ambil"?"Tanggal Pengambilan":"Tanggal Awal Lembur (opsional, bisa diisi nanti)"}>
                       <DateTxt style={iS} value={rowForm.tanggalAwal||""} onChange={(v:string)=>setRowForm((p:any)=>({...p,tanggalAwal:v}))}/>
                     </LF>
                     {(rowForm.jenisEntri||"kerja")==="ambil" && (
-                      <>
-                        <LF label="Tanggal Akhir Lembur">
-                          <DateTxt style={iS} value={rowForm.tanggalAkhir||""} onChange={(v:string)=>setRowForm((p:any)=>({...p,tanggalAkhir:v}))}/>
-                        </LF>
-                        <LF label="Jam Pengambilan (opsional)">
-                          <input style={iS} type="time" value={rowForm.jamPengambilan||""} onChange={e=>setRowForm((p:any)=>({...p,jamPengambilan:e.target.value}))}/>
-                        </LF>
-                      </>
+                      <LF label="Jam Pengambilan">
+                        <input style={iS} type="time" value={rowForm.jamPengambilan||""} onChange={e=>setRowForm((p:any)=>({...p,jamPengambilan:e.target.value}))}/>
+                      </LF>
                     )}
                     {(rowForm.jenisEntri||"kerja")==="kerja" ? (
                       <>
@@ -2653,15 +2650,13 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
                     <LF label="Keperluan Lembur">
                       <input style={iS} placeholder={(rowForm.jenisEntri||"kerja")==="ambil"?"cth: Pulang awal / izin pribadi":"cth: Menyiapkan alat operasi"} value={rowForm.keperluanLembur||""} onChange={e=>setRowForm((p:any)=>({...p,keperluanLembur:e.target.value}))}/>
                     </LF>
-                    <LF label="Keterangan">
-                      <input style={iS} placeholder="Catatan tambahan..." value={rowForm.keterangan||""} onChange={e=>setRowForm((p:any)=>({...p,keterangan:e.target.value}))}/>
-                    </LF>
-                    <LF label="Tanda Tangan (nama/paraf)">
-                      <input style={iS} placeholder="Nama atau paraf" value={rowForm.ttd||""} onChange={e=>setRowForm((p:any)=>({...p,ttd:e.target.value}))}/>
+                    {(rowForm.jenisEntri||"kerja")!=="ambil" && (<LF label="Keterangan"><input style={iS} placeholder="Catatan tambahan..." value={rowForm.keterangan||""} onChange={e=>setRowForm((p:any)=>({...p,keterangan:e.target.value}))}/></LF>)}
+                    <LF label={(rowForm.jenisEntri||"kerja")==="ambil"?"Tanda Tangan (inisial nama)":"Tanda Tangan (nama/paraf)"}>
+                      <input style={iS} placeholder={(rowForm.jenisEntri||"kerja")==="ambil"?"Inisial nama":"Nama atau paraf"} value={rowForm.ttd||""} onChange={e=>setRowForm((p:any)=>({...p,ttd:e.target.value}))}/>
                     </LF>
                   </div>
                   <div style={{display:"flex",gap:10,marginTop:8}}>
-                    <Btn full onClick={()=>saveEntry()} disabled={isLoadingSelfie} style={{flex:2}}><IkCek size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Simpan</Btn>
+                    <Btn full onClick={()=>saveEntry()} disabled={isLoadingSelfie || rowForm.jenisEntri===""} style={{flex:2}}><IkCek size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Simpan</Btn>
                     <Btn full outline color={C.g} onClick={()=>{stopActiveSelfieStream();setIsLoadingSelfie(false);setShowManualKeluar(false);setEditRow(null);setRowForm({});}} style={{flex:1}}>Batal</Btn>
                   </div>
                 </Card>
@@ -3033,9 +3028,9 @@ function TabunganInput(props: { saldo: number | null; onSimpan: (menit: number) 
   const [err, setErr] = useState("");
   const s = props.saldo;
   const minus = s !== null && s < 0;
-  const warna = s === null ? "#64748B" : minus ? "#B91C1C" : "#16685F";
-  const latar = s === null ? "#F8FAFC" : minus ? "#FEF2F2" : "#ECFDF5";
-  const garis = s === null ? "#CBD5E1" : minus ? "#FCA5A5" : "#6EE7B7";
+  const warna = "#FFFFFF";
+  const latar = s === null ? "linear-gradient(135deg,#64748B,#94A3B8)" : minus ? "linear-gradient(135deg,#B91C1C,#EF4444)" : "linear-gradient(135deg,#0F766E,#14B8A6 60%,#34D399)";
+  const garis = "rgba(255,255,255,.35)";
   const kotak: React.CSSProperties = { width: 96, padding: "10px 12px", borderRadius: 10, border: "2px solid #94A3B8", fontSize: 20, fontWeight: 700, textAlign: "center", background: "#fff" };
   const mulai = () => {
     setJ(s !== null && s >= 0 ? String(Math.floor(s / 60)) : "");
@@ -3052,23 +3047,23 @@ function TabunganInput(props: { saldo: number | null; onSimpan: (menit: number) 
     if (ok) { setBuka(false); setErr(""); }
   };
   return (
-    <div style={{ border: `2px solid ${garis}`, background: latar, borderRadius: 14, padding: "14px 16px" }}>
+    <div style={{ border: `2px solid ${garis}`, background: latar, borderRadius: 18, padding: "18px 18px", boxShadow: "0 10px 28px rgba(15,118,110,.35)", color: "#fff" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
         <div>
-          <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1, color: "#475569" }}>TABUNGAN LEMBUR</div>
+          <div style={{ fontSize: 12, fontWeight: 800, letterSpacing: 1.5, color: "rgba(255,255,255,.88)", display: "flex", alignItems: "center", gap: 6 }}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>TABUNGAN LEMBUR</div>
           {s === null ? (
             <div style={{ fontSize: 22, fontWeight: 800, color: warna, marginTop: 2 }}>Belum diisi</div>
           ) : (
-            <div style={{ fontSize: 30, fontWeight: 800, color: warna, marginTop: 2, lineHeight: 1.1 }}>
+            <div style={{ fontSize: 42, fontWeight: 800, color: warna, marginTop: 4, lineHeight: 1.05, textShadow: "0 2px 8px rgba(0,0,0,.18)" }}>
               {minus ? "-" : ""}{Math.floor(Math.abs(s) / 60)}<span style={{ fontSize: 15, fontWeight: 700 }}> jam </span>{Math.abs(s) % 60}<span style={{ fontSize: 15, fontWeight: 700 }}> menit</span>
             </div>
           )}
         </div>
-        {!buka && <button type="button" onClick={mulai} style={{ background: "#0086C9", border: "none", borderRadius: 10, color: "#fff", padding: "10px 20px", cursor: "pointer", fontSize: 14, fontWeight: 700 }}>{s === null ? "Isi Tabungan" : "Ubah Tabungan"}</button>}
+        {!buka && <button type="button" onClick={mulai} style={{ background: "#fff", border: "none", borderRadius: 12, color: "#0F766E", padding: "11px 22px", cursor: "pointer", fontSize: 14, fontWeight: 700 }}>{s === null ? "Isi Tabungan" : "Ubah Tabungan"}</button>}
       </div>
-      {!buka && <div style={{ fontSize: 11, color: "#64748B", marginTop: 6 }}>Berkurang otomatis setiap ada Pengambilan Lembur.</div>}
+      {!buka && <div style={{ fontSize: 11, color: "rgba(255,255,255,.85)", marginTop: 8 }}>Berkurang otomatis setiap ada Pengambilan Lembur.</div>}
       {buka && (
-        <div style={{ marginTop: 12, paddingTop: 12, borderTop: "1px dashed #94A3B8" }}>
+        <div style={{ marginTop: 12, padding: 14, borderRadius: 12, background: "#fff", color: "#334155" }}>
           <div style={{ fontSize: 13, fontWeight: 700, color: "#334155", marginBottom: 8 }}>Masukkan tabungan lembur saat ini</div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             <input type="number" inputMode="numeric" min={0} style={kotak} placeholder="0" value={j} onChange={(e) => setJ(e.target.value)} />
@@ -5875,6 +5870,14 @@ export default function App() {
         .kb-lap-kanan{width:360px;flex:none;}
         .kb-lap-kanan>*{margin-top:0!important;}
       }
+
+      /* ── Lembur: tombol Tambah Baris Lembur mencolok (patch154) ── */
+      .kb-tambah-lembur>:first-child{background:linear-gradient(135deg,#F97316,#EA580C)!important;color:#fff!important;border:none!important;border-radius:14px!important;padding:16px!important;font-size:17px!important;font-weight:800!important;letter-spacing:.3px;animation:kbTombolDenyut 2.4s ease-in-out infinite;}
+      .kb-tambah-lembur>:first-child:active{transform:scale(.98);}
+      @keyframes kbTombolDenyut{0%,100%{box-shadow:0 6px 16px rgba(234,88,12,.40)}50%{box-shadow:0 6px 28px rgba(234,88,12,.80)}}
+      @media (prefers-reduced-motion:reduce){.kb-tambah-lembur>:first-child{animation:none;box-shadow:0 6px 16px rgba(234,88,12,.40)}}
+      /* ── Lembur: sebelum jenis input dipilih, hanya dua tombol pilihan yang tampil (patch155) ── */
+      .kb-pilih-jenis>*:not(:first-child){display:none!important;}
     `;
     document.head.appendChild(s);
     return()=>{const el=document.getElementById(id);if(el)el.remove();};
