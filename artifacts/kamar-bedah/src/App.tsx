@@ -846,6 +846,36 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
   // untuk kasus edit yang dibuka dari tab lain, karena component baru mount).
   const [opForm,   setOpForm]   = useState<Partial<Operation>>(()=> pendingEditOp ? {...pendingEditOp} : {...EOP, date:todayDate()});
   const [editingOp,setEditingOp]= useState<any>(pendingEditOp || null);
+  /* ===== MULTISTEP FORM DAFTAR (patch157) — murni tampilan ===== */
+  const [langkah,setLangkah]=useState<number>(1);
+  const [cobaSimpan,setCobaSimpan]=useState<boolean>(false);
+  useEffect(()=>{ setLangkah(1); setCobaSimpan(false); },[editingOp?.id]);
+  const LABEL_LANGKAH=["Pasien","Tindakan","Dokter","Perawat"];
+  // Cerminan aturan wajib yang SEKARANG berlaku di saveOpFn (tidak menambah aturan baru).
+  const kurangPerLangkah=():Record<number,string[]>=>{
+    const f:any=opForm||{};
+    const k:Record<number,string[]>={1:[],2:[],3:[],4:[]};
+    if(!f.patient||!String(f.patient).trim()) k[1].push("Nama pasien");
+    if(!f.rm||!String(f.rm).trim()) k[1].push("No. RM");
+    if(implantAktif() && f.implant==="ya" && !f.kelompokImplant) k[1].push("Kelompok implant");
+    if(!f.diagnosis||!String(f.diagnosis).trim()) k[2].push("Diagnosa");
+    if(!f.procedure||!String(f.procedure).trim()) k[2].push("Tindakan");
+    if(!f.date) k[2].push("Tanggal");
+    if(!f.time) k[2].push("Jam");
+    if(!f.surgeon) k[3].push("Dokter operator");
+    return k;
+  };
+  const pindahLangkah=(n:number)=>{
+    setLangkah(Math.max(1,Math.min(4,n)));
+    setTimeout(()=>{ try{ document.getElementById("kb-langkah-bar")?.scrollIntoView({behavior:"smooth",block:"start"}); }catch{ /* abaikan */ } },60);
+  };
+  const klikSimpan=()=>{
+    const k=kurangPerLangkah();
+    const p=[1,2,3,4].find(n=>k[n].length>0);
+    setCobaSimpan(true);
+    if(p) pindahLangkah(p);
+    saveOp();
+  };
   const [opErrors, setOpErrors] = useState<any>({});
   const [dupWarn,  setDupWarn]  = useState(false);
 
@@ -921,7 +951,7 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
     setOcrFilledFields(new Set()); setOcrCriticalFields(new Set(["rm","date"])); setOcrConfidence(null); setOcrOriginalValues({});
     try{ localStorage.removeItem(OCR_DRAFT_KEY); }catch{}
   };
-  const saveOp  = () => saveOpFn({opForm, editingOp, setOpErrors, setDupWarn, resetOp, ocrOriginalValues});
+  const saveOp  = () => saveOpFn({opForm, editingOp, setOpErrors, setDupWarn, resetOp: ()=>{ resetOp(); setLangkah(1); setCobaSimpan(false); }, ocrOriginalValues});
   const dupWarning = dupWarn;
 
   const byT = (t: string) => staff.filter((s:any)=>s.type===t).map((s:any)=>s.name);
@@ -1199,8 +1229,25 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
         </div>
       )}
       {dupWarning && <div style={{background:C.wBg,borderRadius:10,padding:"10px 14px",marginBottom:14,fontSize:13,color:C.w,fontWeight:600,border:`1.5px solid ${C.w}`}}><IkPeringatan size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Duplikasi: pasien, tanggal & jam yang sama sudah terdaftar.</div>}
+      <div id="kb-langkah-bar" style={{display:"flex",gap:6,marginBottom:12}}>
+        {(()=>{
+          const kurang=kurangPerLangkah();
+          return LABEL_LANGKAH.map((lb,i)=>{
+            const n=i+1;
+            const aktif=langkah===n;
+            const merah=(cobaSimpan||n<langkah)&&kurang[n].length>0;
+            return (
+              <button key={n} type="button" onClick={()=>pindahLangkah(n)} style={{flex:1,padding:"8px 2px",borderRadius:10,border:"2px solid "+(merah?C.d:aktif?C.p:C.b),background:aktif?C.p+"14":"#FAFBFD",color:merah?C.d:aktif?C.p:C.g,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",lineHeight:1.35}}>
+                <div style={{fontSize:15}}>{n}</div>{lb}{merah?" ●":""}
+              </button>
+            );
+          });
+        })()}
+      </div>
+      <style>{".kb-steps[data-l='1']>*:not(:nth-child(2)){display:none}.kb-steps[data-l='2']>*:not(:nth-child(1)){display:none}.kb-steps[data-l='3']>*:not(:nth-child(3)){display:none}.kb-steps[data-l='4']>*:not(:nth-child(4)){display:none}"}</style>
+      <div className="kb-steps" data-l={langkah}>
       <Card>
-        <SH label="① Jenis Operasi & Tindakan"/>
+        <SH label="② Jenis Operasi & Tindakan"/>
         <LF label="Jenis Operasi">
           <div style={{display:"flex",gap:8}}>
             {Object.entries(OT).map(([v,o])=>(
@@ -1220,7 +1267,7 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
         <SF label="Kamar Operasi" options={ROOMS} value={opForm.room} onChange={(ev:any)=>setR("room",ev.target.value)}/>
       </Card>
       <Card>
-        <SH label="② Data Pasien"/>
+        <SH label="① Data Pasien"/>
         <LF label="Nama Lengkap Pasien" req err={e.patient}><input style={iStyle("patient")} placeholder="Nama sesuai rekam medis (Tn./Ny./An.)" value={opForm.patient} onChange={(ev:any)=>set("patient",ev.target.value)} onFocus={onFoc("patient")} onBlur={onBlr} autoComplete="off" spellCheck={false}/></LF>
         <LF label="Tanggal Lahir"><DateTxt style={iStyle("tglLahir")} value={opForm.tglLahir||""} onChange={(v:string)=>{ setR("tglLahir",v); const u=umurDariLahir(v, opForm.date); if(u){ setR("age",String(u.tahun)); setR("ageMonths",String(u.bulan)); } }}/>
           <div style={{fontSize:11,color:C.tL,marginTop:3}}>Usia di bawah terisi otomatis. Tanggal lahir hanya tampil di grup MUTU.</div></LF>
@@ -1331,10 +1378,14 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
           <div style={{fontSize:11,color:C.tL,marginTop:3}}>Pilih dari dropdown atau ketik nama manual</div>
         </LF>
       </Card>
-      <div style={{display:"flex",gap:10}}>
-        <Btn full onClick={saveOp} style={{flex:3,padding:"14px",fontSize:15}}>{editingOp?"Simpan Perubahan":"Simpan Jadwal"}</Btn>
-        <Btn full outline color={C.g} onClick={()=>{resetOp();setTab("jadwal");}} style={{flex:1,padding:"14px",fontSize:14}}>Batal</Btn>
       </div>
+      <div style={{display:"flex",gap:10}}>
+        {langkah>1 && <Btn full outline color={C.g} onClick={()=>pindahLangkah(langkah-1)} style={{flex:1,padding:"14px",fontSize:14}}>← Kembali</Btn>}
+        {langkah<4
+          ? <Btn full onClick={()=>pindahLangkah(langkah+1)} style={{flex:2,padding:"14px",fontSize:15}}>Lanjut →</Btn>
+          : <Btn full onClick={klikSimpan} style={{flex:2,padding:"14px",fontSize:15}}>{editingOp?"Simpan Perubahan":"Simpan Jadwal"}</Btn>}
+      </div>
+      <Btn full outline color={C.g} onClick={()=>{resetOp();setLangkah(1);setCobaSimpan(false);setTab("jadwal");}} style={{marginTop:10,padding:"10px",fontSize:13}}>Batal</Btn>
       <div style={{height:24}}/>
     </div>
   );
