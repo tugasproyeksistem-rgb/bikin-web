@@ -239,6 +239,8 @@ import { ViewRekening } from "./components/view-rekening";
 import { BesetBanner } from "./components/beset-banner";
 import { MutuNotif } from "./components/mutu-notif";
 import { ImplanPengingat } from "./components/implan-pengingat";
+import { DataBelumLengkap } from "./components/data-belum-lengkap";
+import { kurangData, wajibBaru, bukaEdit } from "./utils/kelengkapan";
 import { MonitoringPengingat } from "./components/monitoring-pengingat";
 import { UpdateBanner } from "./components/update-banner";
 import { ViewPengumuman } from "./components/view-pengumuman";
@@ -849,20 +851,13 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
   /* ===== MULTISTEP FORM DAFTAR (patch157) — murni tampilan ===== */
   const [langkah,setLangkah]=useState<number>(1);
   const [cobaSimpan,setCobaSimpan]=useState<boolean>(false);
-  useEffect(()=>{ setLangkah(1); setCobaSimpan(false); },[editingOp?.id]);
+  const [tampilKonfirm,setTampilKonfirm]=useState<boolean>(false);
+  useEffect(()=>{ const w=bukaEdit.langkah; bukaEdit.langkah=0; setLangkah(w>=1&&w<=4?w:1); setCobaSimpan(false); },[editingOp?.id]);
+  useEffect(()=>{ setTampilKonfirm(false); },[langkah]);
   const LABEL_LANGKAH=["Pasien","Tindakan","Dokter","Perawat"];
-  // Cerminan aturan wajib yang SEKARANG berlaku di saveOpFn (tidak menambah aturan baru).
   const kurangPerLangkah=():Record<number,string[]>=>{
-    const f:any=opForm||{};
     const k:Record<number,string[]>={1:[],2:[],3:[],4:[]};
-    if(!f.patient||!String(f.patient).trim()) k[1].push("Nama pasien");
-    if(!f.rm||!String(f.rm).trim()) k[1].push("No. RM");
-    if(implantAktif() && f.implant==="ya" && !f.kelompokImplant) k[1].push("Kelompok implant");
-    if(!f.diagnosis||!String(f.diagnosis).trim()) k[2].push("Diagnosa");
-    if(!f.procedure||!String(f.procedure).trim()) k[2].push("Tindakan");
-    if(!f.date) k[2].push("Tanggal");
-    if(!f.time) k[2].push("Jam");
-    if(!f.surgeon) k[3].push("Dokter operator");
+    kurangData(opForm||{}).forEach(z=>{ k[z.langkah].push(z.kolom); });
     return k;
   };
   const pindahLangkah=(n:number)=>{
@@ -871,9 +866,9 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
   };
   const klikSimpan=()=>{
     const k=kurangPerLangkah();
-    const p=[1,2,3,4].find(n=>k[n].length>0);
+    const total=[1,2,3,4].reduce((s,n)=>s+k[n].length,0);
     setCobaSimpan(true);
-    if(p) pindahLangkah(p);
+    if(total>0){ setTampilKonfirm(true); return; }
     saveOp();
   };
   const [opErrors, setOpErrors] = useState<any>({});
@@ -1269,7 +1264,7 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
       <Card>
         <SH label="① Data Pasien"/>
         <LF label="Nama Lengkap Pasien" req err={e.patient}><input style={iStyle("patient")} placeholder="Nama sesuai rekam medis (Tn./Ny./An.)" value={opForm.patient} onChange={(ev:any)=>set("patient",ev.target.value)} onFocus={onFoc("patient")} onBlur={onBlr} autoComplete="off" spellCheck={false}/></LF>
-        <LF label="Tanggal Lahir"><DateTxt style={iStyle("tglLahir")} value={opForm.tglLahir||""} onChange={(v:string)=>{ setR("tglLahir",v); const u=umurDariLahir(v, opForm.date); if(u){ setR("age",String(u.tahun)); setR("ageMonths",String(u.bulan)); } }}/>
+        <LF label="Tanggal Lahir" req={wajibBaru(opForm.date)}><DateTxt style={iStyle("tglLahir")} value={opForm.tglLahir||""} onChange={(v:string)=>{ setR("tglLahir",v); const u=umurDariLahir(v, opForm.date); if(u){ setR("age",String(u.tahun)); setR("ageMonths",String(u.bulan)); } }}/>
           <div style={{fontSize:11,color:C.tL,marginTop:3}}>Usia di bawah terisi otomatis. Tanggal lahir hanya tampil di grup MUTU.</div></LF>
         <div style={{display:"flex",gap:12}}>
           <div style={{flex:1}}><LF label="Usia (tahun)"><input style={iStyle("age")} type="number" min="0" max="150" placeholder="45" value={opForm.age} onChange={(ev:any)=>setR("age",ev.target.value)}/></LF></div>
@@ -1379,6 +1374,23 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
         </LF>
       </Card>
       </div>
+      {tampilKonfirm && langkah===4 && (()=>{
+        const k=kurangPerLangkah();
+        const wajibUtama=!String(opForm?.patient||"").trim()||!opForm?.date||(implantAktif()&&opForm?.implant==="ya"&&!opForm?.kelompokImplant);
+        return (
+          <div role="alert" style={{border:"3px solid #EA580C",borderRadius:14,background:"#FFF7ED",padding:"12px 14px",marginBottom:12}}>
+            <div style={{fontSize:15,fontWeight:900,color:"#9A3412"}}>Ada kolom bertanda ✱ yang belum diisi</div>
+            <div style={{marginTop:6,fontSize:13,color:"#431407",lineHeight:1.6}}>
+              {[1,2,3,4].filter(n=>k[n].length>0).map(n=>(<div key={n}><b>Langkah {n} ({LABEL_LANGKAH[n-1]}):</b> {k[n].join(", ")}</div>))}
+            </div>
+            <div style={{marginTop:6,fontSize:12,color:"#9A3412"}}>{wajibUtama?"Nama pasien, tanggal, dan kelompok implant (jika memilih Ya) wajib diisi agar data bisa disimpan.":"Data tetap bisa disimpan sekarang. Nama pasien akan tampil di daftar merah di Home sampai semua kolom terisi."}</div>
+            <div style={{display:"flex",gap:8,marginTop:10}}>
+              <Btn full onClick={()=>{ setTampilKonfirm(false); const p=[1,2,3,4].find(n=>k[n].length>0); if(p) pindahLangkah(p); }} style={{flex:1,padding:"10px",fontSize:13}}>Lengkapi Dulu</Btn>
+              {!wajibUtama && <Btn full outline color={C.g} onClick={()=>{ setTampilKonfirm(false); saveOp(); }} style={{flex:1,padding:"10px",fontSize:13}}>Simpan Saja</Btn>}
+            </div>
+          </div>
+        );
+      })()}
       <div style={{display:"flex",gap:10}}>
         {langkah>1 && <Btn full outline color={C.g} onClick={()=>pindahLangkah(langkah-1)} style={{flex:1,padding:"14px",fontSize:14}}>← Kembali</Btn>}
         {langkah<4
@@ -6963,10 +6975,10 @@ export default function App() {
     if(!opForm.date) e.date="Tanggal wajib";
     if(!opForm.time) e.time="Jam wajib";
     if(!opForm.surgeon) e.surgeon="Dokter operator wajib";
-    if(!opForm.rm||!String(opForm.rm).trim()) e.rm="No. RM wajib";
+    if(!opForm.rm||!String(opForm.rm).trim()) e.rm="No. RM wajib"; if(wajibBaru(opForm.date) && !String(opForm.tglLahir||"").trim()) e.tglLahir="Tanggal lahir wajib";
     if(implantAktif() && opForm.implant==="ya"){ if(!opForm.kelompokImplant) e.kelompokImplant="Pilih kelompok implant"; }
     setOpErrors(e);
-    if(Object.keys(e).length){showToast("Lengkapi field yang wajib ✱",C.d);return;}
+    if(e.patient||e.date||e.kelompokImplant){showToast("Nama pasien, tanggal, dan kelompok implant (jika dipilih) wajib diisi agar data bisa disimpan ✱",C.d);return;} if(Object.keys(e).length) setOpErrors({});
     const pakaiImplant=implantAktif() && opForm.implant==="ya";
     const clean={...opForm,...(implantAktif()?{implant:pakaiImplant?"ya":"tidak",kelompokImplant:pakaiImplant?String(opForm.kelompokImplant||""):""}:{}),opType:(opForm.opType||"elektif") as "elektif"|"semi"|"cyto",patient:sanitize(opForm.patient||""),diagnosis:sanitize(opForm.diagnosis||""),procedure:sanitize(opForm.procedure||""),ruangAsal:sanitize(opForm.ruangAsal||""),allergy:sanitize(opForm.allergy||""),specialNeeds:sanitize(opForm.specialNeeds||""),assistantNurse:sanitize(opForm.assistantNurse||""),rrKatim:sanitize(opForm.rrKatim||"")};
     const dupSameDay=ops.some((o:any)=>o.id!==editingOp?.id&&o.patient&&o.patient.toLowerCase().trim()===clean.patient.toLowerCase().trim()&&o.date===clean.date);
@@ -7235,6 +7247,7 @@ export default function App() {
               data dashboard. */}
           <AuroraBackground opacity={0}/>
           <div style={{position:"relative",zIndex:1}}>
+          <DataBelumLengkap ops={ops} privacyMode={privacyMode} onBuka={startEditOp}/>
           <ImplanPengingat ops={ops} setTab={setTab} privacyMode={privacyMode}/>
           <MonitoringPengingat entries={monitoringEntries} setTab={setTab}/>
           <MutuNotif role={role} setTab={setTab} showToast={showToast}/>
