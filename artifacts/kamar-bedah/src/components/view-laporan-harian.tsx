@@ -503,7 +503,7 @@ export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, up
       <div className="kb-lap-kiri">
       
 
-      <FormBertahap labels={["Shift", "Operasi", "Kondisi", "Serah Terima"]} groups={[[0, 1], [2, 3], [4, 5, 6], [7, 8]]} warna={C.p}>
+      <FormBertahap labels={["Shift & Operasi", "Kondisi & Serah Terima"]} groups={[[0, 1, 2, 3], [4, 5, 6, 7, 8]]} warna={C.p}>
       
 
       <Card>
@@ -620,7 +620,7 @@ export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, up
         <LF label="Petugas shift lama (nama jelas)"><PilihNama value={form.lama} onChange={(v) => set({ lama: v })} daftar={daftarPerawat} placeholder="Pilih atau ketik nama" /></LF>
         <LF label="Petugas shift baru (nama jelas)"><PilihNama value={form.baru} onChange={(v) => set({ baru: v })} daftar={daftarPerawat} placeholder="Pilih atau ketik nama" /></LF>
         <LF label="Mengetahui / Kepala Kamar Bedah (nama jelas)"><PilihNama value={form.kepala} onChange={(v) => set({ kepala: v })} daftar={daftarPerawat} placeholder="Pilih atau ketik nama" /></LF>
-        <Btn full onClick={keAtasPreview}><IkMata size={16} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Lihat preview laporan</Btn>
+        <button type="button" onClick={keAtasPreview} style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: "none", background: "#7C3AED", color: "#fff", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}><IkMata size={16} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Lihat preview laporan</button>
       </Card>
 
       <Card style={{ marginTop: 12 }}>

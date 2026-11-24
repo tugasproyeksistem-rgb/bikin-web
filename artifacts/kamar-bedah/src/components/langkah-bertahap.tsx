@@ -55,7 +55,7 @@ export function FormBertahap({ labels, groups, warna, children }: Props) {
           <button type="button" onClick={() => pindah(langkah - 1)} style={{ flex: 1, padding: "14px", borderRadius: 10, border: "2px solid #9CA3AF", background: "#fff", color: "#374151", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>← Kembali</button>
         )}
         {langkah < total && (
-          <button type="button" onClick={() => pindah(langkah + 1)} style={{ flex: 2, padding: "14px", borderRadius: 10, border: "none", background: w, color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Lanjut →</button>
+          <button type="button" onClick={() => pindah(langkah + 1)} style={{ flex: 2, padding: "14px", borderRadius: 10, border: "none", background: "#EA580C", color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Lanjut →</button>
         )}
       </div>
     </>

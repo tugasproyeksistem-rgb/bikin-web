@@ -1394,7 +1394,7 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
       <div style={{display:"flex",gap:10}}>
         {langkah>1 && <Btn full outline color={C.g} onClick={()=>pindahLangkah(langkah-1)} style={{flex:1,padding:"14px",fontSize:14}}>← Kembali</Btn>}
         {langkah<4
-          ? <Btn full onClick={()=>pindahLangkah(langkah+1)} style={{flex:2,padding:"14px",fontSize:15}}>Lanjut →</Btn>
+          ? <button type="button" onClick={()=>pindahLangkah(langkah+1)} style={{flex:2,padding:"14px",borderRadius:10,border:"none",background:"#EA580C",color:"#fff",fontSize:15,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Lanjut →</button>
           : <Btn full onClick={klikSimpan} style={{flex:2,padding:"14px",fontSize:15}}>{editingOp?"Simpan Perubahan":"Simpan Jadwal"}</Btn>}
       </div>
       <Btn full outline color={C.g} onClick={()=>{resetOp();setLangkah(1);setCobaSimpan(false);setTab("jadwal");}} style={{marginTop:10,padding:"10px",fontSize:13}}>Batal</Btn>
