@@ -15,6 +15,7 @@ import { SUPA_CLIENT, AmbilLogMedis } from "../services/supabase";
 import { dropboxUploadExcel } from "../services/dropbox";
 import { Card, SH, LF, Btn, Toggle } from "./primitives";
 import type { ShiftKey, LaporanHarian, JadwalRow, RencanaRow, KandidatRow } from "../utils/laporan-harian";
+import { FormBertahap } from "./langkah-bertahap";
 import {
   SHIFT_URUT, SHIFT_LABEL, STOK_OPSI, STATUS_OPSI, ALAT_BUTIR,
   pad2, isoLokal, tanggalPanjang, fmtTgl, namaHari, shiftDariJam, shiftBerikut, tanggalTujuan,
@@ -502,6 +503,9 @@ export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, up
       <div className="kb-lap-kiri">
       
 
+      <FormBertahap labels={["Shift", "Operasi", "Kondisi", "Serah Terima"]} groups={[[0, 1], [2, 3], [4, 5, 6], [7, 8]]} warna={C.p}>
+      
+
       <Card>
         <SH label="Laporan Harian OK" />
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
@@ -631,6 +635,7 @@ export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, up
           </div>
         </div>
       </Card>
+      </FormBertahap>
       </div>
       <div className="kb-lap-kanan">
       <RiwayatBulanan judul="Riwayat per bulan" items={itemRiwayat} role={role} sibuk={busy}
