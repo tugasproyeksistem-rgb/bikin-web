@@ -637,7 +637,7 @@ export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, up
       </Card>
       </FormBertahap>
       </div>
-      <div className="kb-lap-kanan">
+      <div className="kb-lap-kanan kb-lap-kanan-turun">
       <RiwayatBulanan judul="Riwayat per bulan" items={itemRiwayat} role={role} sibuk={busy}
         kosongTeks="Belum ada laporan harian tersimpan di bulan ini."
         onBuka={(it: any) => { setLihatSaja(true); setPratinjau(it.data); window.scrollTo({ top: 0, behavior: "smooth" }); }}

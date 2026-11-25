@@ -38,7 +38,7 @@ export function FormBertahap({ labels, groups, warna, children }: Props) {
               onClick={() => pindah(n)}
               style={{ flex: 1, padding: "8px 2px", borderRadius: 10, border: "2px solid " + (aktif ? w : "#D1D5DB"), background: aktif ? w + "14" : "#FAFBFD", color: aktif ? w : "#6B7280", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", lineHeight: 1.35 }}
             >
-              <div style={{ fontSize: 15 }}>{n}</div>{lb}
+              <div style={{ fontSize: 12, fontWeight: 800, color: "#7C3AED", letterSpacing: 0.3 }}>Langkah {n}</div><div style={{ fontSize: 12 }}>{lb}</div>
             </button>
           );
         })}

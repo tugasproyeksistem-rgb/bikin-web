@@ -1233,7 +1233,7 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
             const merah=(cobaSimpan||n<langkah)&&kurang[n].length>0;
             return (
               <button key={n} type="button" onClick={()=>pindahLangkah(n)} style={{flex:1,padding:"8px 2px",borderRadius:10,border:"2px solid "+(merah?C.d:aktif?C.p:C.b),background:aktif?C.p+"14":"#FAFBFD",color:merah?C.d:aktif?C.p:C.g,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit",lineHeight:1.35}}>
-                <div style={{fontSize:15}}>{n}</div>{lb}{merah?" ●":""}
+                <div style={{fontSize:12,fontWeight:800,color:merah?C.d:"#7C3AED",letterSpacing:0.3}}>Langkah {n}</div><div style={{fontSize:12}}>{lb}{merah?" ●":""}</div>
               </button>
             );
           });
@@ -5998,7 +5998,7 @@ export default function App() {
         .kb-lap-2kol{display:flex;gap:16px;align-items:flex-start;}
         .kb-lap-kiri{flex:1;min-width:0;}
         .kb-lap-kanan{width:360px;flex:none;}
-        .kb-lap-kanan>*{margin-top:0!important;}
+        .kb-lap-kanan>*{margin-top:0!important;}.kb-lap-kanan-turun{margin-top:72px;}
       }
 
       /* ── Lembur: tombol Tambah Baris Lembur mencolok (patch154) ── */
