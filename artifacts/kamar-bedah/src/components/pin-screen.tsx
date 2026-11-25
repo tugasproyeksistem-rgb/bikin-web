@@ -7,7 +7,7 @@ import { AlertTriangle as IkPeringatan, Lock as IkKunci, User as IkUser, Check a
    FIX AUDIT di dalamnya. */
 
 import { useState, useEffect, useRef } from "react";
-import { C, HOSPITAL, PIN_MAX_ATTEMPTS, PIN_LOCKOUT_MS, iS } from "../constants";
+import { C, PIN_MAX_ATTEMPTS, PIN_LOCKOUT_MS, iS } from "../constants";
 import { readPinLockState, writePinLockState, verifyPin } from "../utils";
 import { AmbilLogMedis } from "../services/supabase";
 import { LF, Btn, ensureCustomFontLink } from "./primitives";
@@ -170,7 +170,7 @@ export function PinScreen({onVerify,pinAdmin,pinPerawat,isFirstTime,lemburPegawa
         }
       `}</style>
       <div className="kb-login-brand-panel" style={{position:"relative",zIndex:1}}>
-        <div style={{fontSize:13,fontWeight:700,letterSpacing:3,textTransform:"uppercase",opacity:.75,marginBottom:12}}>RS Panti Rini</div>
+        
         <div className="kb-font-display" style={{fontSize:38,fontWeight:800,lineHeight:1.15,marginBottom:16}}>Koordinasi Kamar Bedah, Lebih Cepat &amp; Akurat</div>
         <div style={{fontSize:15,opacity:.85,lineHeight:1.6}}>Jadwal operasi, tim medis, dan status kamar bedah — semua tersinkron real-time untuk seluruh tim perawat dan admin.</div>
       </div>
@@ -217,9 +217,9 @@ export function PinScreen({onVerify,pinAdmin,pinPerawat,isFirstTime,lemburPegawa
       <div className="kb-login-card" style={{background:"linear-gradient(160deg,rgba(255,255,255,.97),rgba(237,233,254,.95))",borderRadius:24,padding:"32px 28px",width:"100%",maxWidth:360,boxShadow:"0 20px 60px rgba(0,0,0,.3)",animation:shake?"shk .4s":"none",position:"relative",zIndex:1}}>
         <div style={{textAlign:"center",marginBottom:24}}>
           <img src="/logo.jpeg" alt="Logo Kamar Bedah" style={{width:104,height:104,borderRadius:"50%",objectFit:"cover",display:"block",margin:"0 auto 14px",animation:"lgFloat 3s ease-in-out infinite, lgGlow 3s ease-in-out infinite"}}/>
-          <div style={{fontSize:11,fontWeight:700,color:C.g,letterSpacing:2,textTransform:"uppercase",marginBottom:4}}>RS Panti Rini</div>
+          
           <div className="kb-font-display" style={{fontSize:19,fontWeight:700,color:C.navy,letterSpacing:.3,lineHeight:1.25}}><ShinyText style={{color:C.navy}}>SISTEM KOORDINASI<br/>KAMAR BEDAH</ShinyText></div>
-          <div style={{fontSize:11,color:C.tL,marginTop:6}}>{HOSPITAL}</div>
+          
         </div>
 
         {entryMode===null ? (

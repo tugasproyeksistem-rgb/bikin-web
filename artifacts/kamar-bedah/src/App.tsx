@@ -7471,7 +7471,7 @@ export default function App() {
           <div style={{display:"flex",alignItems:"center",gap:12}}>
             <img src="/logo.jpeg" alt="Logo KB" className="kb-logo" style={{borderRadius:"50%",objectFit:"cover",border:"3px solid #fff",boxShadow:"0 6px 18px rgba(14,116,180,.28)",animation:"lgFloat 3s ease-in-out infinite",flexShrink:0}}/>
             <div>
-              <div style={{fontSize:10,fontWeight:800,color:"#1F2937",letterSpacing:2,textTransform:"uppercase",marginBottom:1}}>Rumah Sakit Panti Rini</div>
+              
               <div className="kb-title kb-font-display" style={{fontWeight:800,color:"#0B0F14",letterSpacing:.3,lineHeight:1.15}}>SISTEM KOORDINASI <br className="kb-br"/>KAMAR BEDAH</div>
               <div className="kb-header-clock"><HeaderClock/></div>
             </div>
