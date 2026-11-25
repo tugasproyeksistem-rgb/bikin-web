@@ -852,16 +852,16 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
   const [langkah,setLangkah]=useState<number>(1);
   const [cobaSimpan,setCobaSimpan]=useState<boolean>(false);
   const [tampilKonfirm,setTampilKonfirm]=useState<boolean>(false);
-  useEffect(()=>{ const w=bukaEdit.langkah; bukaEdit.langkah=0; setLangkah(w>=1&&w<=4?w:1); setCobaSimpan(false); },[editingOp?.id]);
+  useEffect(()=>{ const w=bukaEdit.langkah; bukaEdit.langkah=0; setLangkah(w>=1&&w<=3?w:1); setCobaSimpan(false); },[editingOp?.id]);
   useEffect(()=>{ setTampilKonfirm(false); },[langkah]);
-  const LABEL_LANGKAH=["Pasien","Tindakan","Dokter","Perawat"];
+  const LABEL_LANGKAH=["Pasien","Tindakan","Tim"];
   const kurangPerLangkah=():Record<number,string[]>=>{
     const k:Record<number,string[]>={1:[],2:[],3:[],4:[]};
     kurangData(opForm||{}).forEach(z=>{ k[z.langkah].push(z.kolom); });
     return k;
   };
   const pindahLangkah=(n:number)=>{
-    setLangkah(Math.max(1,Math.min(4,n)));
+    setLangkah(Math.max(1,Math.min(3,n)));
     setTimeout(()=>{ try{ document.getElementById("kb-langkah-bar")?.scrollIntoView({behavior:"smooth",block:"start"}); }catch{ /* abaikan */ } },60);
   };
   const klikSimpan=()=>{
@@ -1239,7 +1239,7 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
           });
         })()}
       </div>
-      <style>{".kb-steps[data-l='1']>*:not(:nth-child(2)){display:none}.kb-steps[data-l='2']>*:not(:nth-child(1)){display:none}.kb-steps[data-l='3']>*:not(:nth-child(3)){display:none}.kb-steps[data-l='4']>*:not(:nth-child(4)){display:none}"}</style>
+      <style>{".kb-steps[data-l='1']>*:not(:nth-child(2)){display:none}.kb-steps[data-l='2']>*:not(:nth-child(1)){display:none}.kb-steps[data-l='3']>*:not(:nth-child(3)):not(:nth-child(4)){display:none}"}</style>
       <div className="kb-steps" data-l={langkah}>
       <Card>
         <SH label="② Jenis Operasi & Tindakan"/>
@@ -1374,7 +1374,7 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
         </LF>
       </Card>
       </div>
-      {tampilKonfirm && langkah===4 && (()=>{
+      {tampilKonfirm && langkah===3 && (()=>{
         const k=kurangPerLangkah();
         const wajibUtama=!String(opForm?.patient||"").trim()||!opForm?.date||(implantAktif()&&opForm?.implant==="ya"&&!opForm?.kelompokImplant);
         return (
@@ -1393,7 +1393,7 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
       })()}
       <div style={{display:"flex",gap:10}}>
         {langkah>1 && <Btn full outline color={C.g} onClick={()=>pindahLangkah(langkah-1)} style={{flex:1,padding:"14px",fontSize:14}}>← Kembali</Btn>}
-        {langkah<4
+        {langkah<3
           ? <button type="button" onClick={()=>pindahLangkah(langkah+1)} style={{flex:2,padding:"14px",borderRadius:10,border:"none",background:"#EA580C",color:"#fff",fontSize:15,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>Lanjut →</button>
           : <Btn full onClick={klikSimpan} style={{flex:2,padding:"14px",fontSize:15}}>{editingOp?"Simpan Perubahan":"Simpan Jadwal"}</Btn>}
       </div>

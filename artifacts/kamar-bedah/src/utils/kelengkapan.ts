@@ -7,7 +7,7 @@ export const MULAI_DAFTAR_BELUM_LENGKAP = "2026-11-24";
 // Tanggal lahir wajib untuk operasi bertanggal sejak tanggal ini.
 export const MULAI_WAJIB_BARU = "2027-01-01";
 
-export const NAMA_LANGKAH = ["Pasien", "Tindakan", "Dokter", "Perawat"];
+export const NAMA_LANGKAH = ["Pasien", "Tindakan", "Tim"];
 
 // Penanda langkah form yang harus dibuka saat Edit dibuka dari daftar Home
 // (diisi komponen Home, dibaca lalu dikosongkan oleh form Daftar).
