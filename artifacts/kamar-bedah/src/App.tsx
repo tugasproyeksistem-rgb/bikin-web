@@ -7229,8 +7229,7 @@ export default function App() {
       <div style={{textAlign:"center",color:"#fff"}}>
         <img src="/logo.jpeg" style={{width:80,height:80,borderRadius:"50%",objectFit:"cover",marginBottom:16,display:"block",margin:"0 auto 16px"}}/>
         <div style={{fontSize:16,fontWeight:700,marginBottom:8}}>SISTEM KOORDINASI KAMAR BEDAH</div>
-        <div style={{fontSize:13,opacity:.8,marginBottom:20}}>Rumah Sakit Panti Rini</div>
-        <div style={{fontSize:13,opacity:.7}}>⏳ Memuat konfigurasi...</div>
+                <div style={{fontSize:13,opacity:.7}}>⏳ Memuat konfigurasi...</div>
       </div>
     </div>
   );
