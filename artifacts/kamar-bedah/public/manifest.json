@@ -1,7 +1,7 @@
 {
-  "name": "Sistem Kamar Bedah - RS Panti Rini",
+  "name": "Sistem Koordinasi Kamar Bedah",
   "short_name": "Kamar Bedah",
-  "description": "Sistem koordinasi jadwal operasi, lembur, dan monitoring kamar bedah RS Panti Rini",
+  "description": "Sistem koordinasi jadwal operasi, lembur, dan monitoring kamar bedah",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
