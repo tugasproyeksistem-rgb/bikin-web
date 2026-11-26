@@ -3,7 +3,7 @@
 // dan tetap bisa dibuka saat sinyal lemah/putus sebentar.
 // TIDAK menyimpan/cache data Supabase — data selalu live dari server.
 
-const CACHE_NAME = "kamar-bedah-shell-v1";
+const CACHE_NAME = "kamar-bedah-shell-v2";
 const SHELL_ASSETS = [
   "/",
   "/index.html",
