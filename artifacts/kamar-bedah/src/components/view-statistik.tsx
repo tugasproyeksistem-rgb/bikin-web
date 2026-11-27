@@ -107,8 +107,9 @@ export function ViewStatistik({ops, archive}: {ops: any[]; archive: any[]}) {
   const NAMA_BLN = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
   const labelBulan = (b:string) => { const p = b.split("-"); return (NAMA_BLN[parseInt(p[1],10)-1] || p[1]) + " " + p[0]; };
   const bulanList: string[] = Array.from(new Set(allOps.map((o:any)=>String(o.date||"").slice(0,7)).filter((x:string)=>/^\d{4}-\d{2}$/.test(x)))).sort().reverse();
-  const bulanAktif = bulanPrw && bulanList.includes(bulanPrw) ? bulanPrw : (bulanList[0] || "");
-  const pecahNama = (v:any): string[] => String(v||"").split(/[\n;\/&+]+/).map((x:string)=>x.replace(/\s+/g," ").trim()).filter((x:string)=>x!=="" && x!=="-");
+  const bulanIni = hariIni.slice(0,7);
+  const bulanAktif = bulanPrw && bulanList.includes(bulanPrw) ? bulanPrw : (bulanList.includes(bulanIni) ? bulanIni : (bulanList[0] || ""));
+  const pecahNama = (v:any): string[] => String(v||"").split(/[\n;\/&+|]+/).map((x:string)=>x.replace(/\s+/g," ").trim()).filter((x:string)=>x!=="" && x!=="-");
   const prwMap: Record<string,{nama:string;asisten:number;instrumen:number;onloop:number;rr:number}> = {};
   allOps.forEach((o:any)=>{
     if(String(o.date||"").slice(0,7)!==bulanAktif || o.status==="batal") return;
@@ -124,7 +125,27 @@ export function ViewStatistik({ops, archive}: {ops: any[]; archive: any[]}) {
     };
     tambah(o.assistantNurse,"asisten"); tambah(o.circulatingNurse,"instrumen"); tambah(o.onloopNurse,"onloop"); tambah(o.rrKatim,"rr");
   });
-  const rowsPrw = Object.values(prwMap).map(r=>({...r,total:r.asisten+r.instrumen+r.onloop+r.rr})).sort((a,b)=>b.total-a.total||a.nama.localeCompare(b.nama,"id"));
+  /* gabungkan variasi ejaan nama: abaikan gelar depan/belakang, titik, huruf besar-kecil; nama yang ditampilkan = versi bernilai terbesar */
+  const bacaNama = (nm:string) => {
+    const m = nm.match(/^(sr|br|ns|sdr|sdri|ny|tn|bd|bpk|ibu)\.?\s+(.*)$/i);
+    const tanpaGelarBelakang = (m ? m[2] : nm).split(",")[0];
+    const dasar = tanpaGelarBelakang.toLowerCase().replace(/[.\u00a0]/g," ").replace(/\s+/g," ").trim();
+    return { gelar: m ? m[1].toLowerCase() : "", dasar };
+  };
+  const semuaPrw: any[] = Object.values(prwMap).map(r=>({...r,total:r.asisten+r.instrumen+r.onloop+r.rr}));
+  semuaPrw.forEach((r:any)=>{ const b = bacaNama(r.nama); r._gelar = b.gelar; r._dasar = b.dasar; });
+  const grupPrw: Record<string, any[]> = {};
+  semuaPrw.filter((r:any)=>r._gelar).forEach((r:any)=>{ const k = r._dasar + "|" + r._gelar; (grupPrw[k] = grupPrw[k] || []).push(r); });
+  semuaPrw.filter((r:any)=>!r._gelar).forEach((r:any)=>{
+    const calon = Object.keys(grupPrw).filter((k:string)=>k.split("|")[0]===r._dasar);
+    if(calon.length===0){ const k = r._dasar + "|"; (grupPrw[k] = grupPrw[k] || []).push(r); return; }
+    calon.sort((a:string,b:string)=>grupPrw[b].reduce((t:number,x:any)=>t+x.total,0)-grupPrw[a].reduce((t:number,x:any)=>t+x.total,0));
+    grupPrw[calon[0]].push(r);
+  });
+  const rowsPrw: any[] = Object.values(grupPrw).map((anggota:any[])=>{
+    const utama = anggota.slice().sort((a:any,b:any)=>b.total-a.total)[0];
+    return anggota.reduce((t:any,x:any)=>({...t,asisten:t.asisten+x.asisten,instrumen:t.instrumen+x.instrumen,onloop:t.onloop+x.onloop,rr:t.rr+x.rr,total:t.total+x.total}),{nama:utama.nama,asisten:0,instrumen:0,onloop:0,rr:0,total:0});
+  }).sort((a:any,b:any)=>b.total-a.total||a.nama.localeCompare(b.nama,"id"));
   const totPrw = rowsPrw.reduce((t,r)=>({asisten:t.asisten+r.asisten,instrumen:t.instrumen+r.instrumen,onloop:t.onloop+r.onloop,rr:t.rr+r.rr,total:t.total+r.total}),{asisten:0,instrumen:0,onloop:0,rr:0,total:0});
 
   // Per surgeon
@@ -316,6 +337,56 @@ export function ViewStatistik({ops, archive}: {ops: any[]; archive: any[]}) {
 
       <StatistikBulanan ops={ops} archive={archive}/>
 
+      <Card>
+        <SH label="Statistik Perawat per Bulan"/>
+        <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:10}}>
+          <select value={bulanAktif} onChange={(ev)=>setBulanPrw(ev.target.value)} style={{padding:"8px 10px",borderRadius:10,border:"1.5px solid #9CA3AF",fontSize:13,fontFamily:"inherit",background:"#fff"}}>
+            {bulanList.map((b:string)=><option key={b} value={b}>{labelBulan(b)}</option>)}
+          </select>
+          <span style={{fontSize:11,color:C.tL}}>Jadwal batal tidak dihitung</span>
+        </div>
+        {rowsPrw.length===0 ? (
+          <div style={{fontSize:13,color:C.tL,padding:"8px 0"}}>Belum ada data perawat pada bulan ini.</div>
+        ) : (
+          <div style={{overflowX:"auto"}}>
+            <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
+              <thead>
+                <tr style={{background:"#F3F4F6"}}>
+                  <th style={{textAlign:"left",padding:"6px 8px"}}>Perawat</th>
+                  <th style={{textAlign:"center",padding:"6px 4px"}}>Asisten</th>
+                  <th style={{textAlign:"center",padding:"6px 4px"}}>Instrumen</th>
+                  <th style={{textAlign:"center",padding:"6px 4px"}}>Onloop</th>
+                  <th style={{textAlign:"center",padding:"6px 4px"}}>RR/Katim</th>
+                  <th style={{textAlign:"center",padding:"6px 4px"}}>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rowsPrw.map((r:any)=>(
+                  <tr key={r.nama} style={{borderBottom:"1px solid #E5E7EB"}}>
+                    <td style={{padding:"6px 8px"}}>{r.nama}</td>
+                    <td style={{textAlign:"center",padding:"6px 4px"}}>{r.asisten}</td>
+                    <td style={{textAlign:"center",padding:"6px 4px"}}>{r.instrumen}</td>
+                    <td style={{textAlign:"center",padding:"6px 4px"}}>{r.onloop}</td>
+                    <td style={{textAlign:"center",padding:"6px 4px"}}>{r.rr}</td>
+                    <td style={{textAlign:"center",padding:"6px 4px",fontWeight:800}}>{r.total}</td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr style={{background:"#F3F4F6",fontWeight:800}}>
+                  <td style={{padding:"6px 8px"}}>Total {labelBulan(bulanAktif)}</td>
+                  <td style={{textAlign:"center",padding:"6px 4px"}}>{totPrw.asisten}</td>
+                  <td style={{textAlign:"center",padding:"6px 4px"}}>{totPrw.instrumen}</td>
+                  <td style={{textAlign:"center",padding:"6px 4px"}}>{totPrw.onloop}</td>
+                  <td style={{textAlign:"center",padding:"6px 4px"}}>{totPrw.rr}</td>
+                  <td style={{textAlign:"center",padding:"6px 4px"}}>{totPrw.total}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        )}
+      </Card>
+
       {/* Ringkasan */}
       <div style={{display:"grid",gridTemplateColumns:"repeat(2,1fr)",gap:8,marginBottom:12}}>
         <StatBox label="Total Operasi" value={total} bg={C.pBg} color={C.p}/>
@@ -396,55 +467,7 @@ export function ViewStatistik({ops, archive}: {ops: any[]; archive: any[]}) {
         </Card>
       )}
 
-      <Card>
-        <SH label="Statistik Perawat per Bulan"/>
-        <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:10}}>
-          <select value={bulanAktif} onChange={(ev)=>setBulanPrw(ev.target.value)} style={{padding:"8px 10px",borderRadius:10,border:"1.5px solid #9CA3AF",fontSize:13,fontFamily:"inherit",background:"#fff"}}>
-            {bulanList.map((b:string)=><option key={b} value={b}>{labelBulan(b)}</option>)}
-          </select>
-          <span style={{fontSize:11,color:C.tL}}>Jadwal batal tidak dihitung</span>
-        </div>
-        {rowsPrw.length===0 ? (
-          <div style={{fontSize:13,color:C.tL,padding:"8px 0"}}>Belum ada data perawat pada bulan ini.</div>
-        ) : (
-          <div style={{overflowX:"auto"}}>
-            <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
-              <thead>
-                <tr style={{background:"#F3F4F6"}}>
-                  <th style={{textAlign:"left",padding:"6px 8px"}}>Perawat</th>
-                  <th style={{textAlign:"center",padding:"6px 4px"}}>Asisten</th>
-                  <th style={{textAlign:"center",padding:"6px 4px"}}>Instrumen</th>
-                  <th style={{textAlign:"center",padding:"6px 4px"}}>Onloop</th>
-                  <th style={{textAlign:"center",padding:"6px 4px"}}>RR/Katim</th>
-                  <th style={{textAlign:"center",padding:"6px 4px"}}>Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rowsPrw.map((r:any)=>(
-                  <tr key={r.nama} style={{borderBottom:"1px solid #E5E7EB"}}>
-                    <td style={{padding:"6px 8px"}}>{r.nama}</td>
-                    <td style={{textAlign:"center",padding:"6px 4px"}}>{r.asisten}</td>
-                    <td style={{textAlign:"center",padding:"6px 4px"}}>{r.instrumen}</td>
-                    <td style={{textAlign:"center",padding:"6px 4px"}}>{r.onloop}</td>
-                    <td style={{textAlign:"center",padding:"6px 4px"}}>{r.rr}</td>
-                    <td style={{textAlign:"center",padding:"6px 4px",fontWeight:800}}>{r.total}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr style={{background:"#F3F4F6",fontWeight:800}}>
-                  <td style={{padding:"6px 8px"}}>Total {labelBulan(bulanAktif)}</td>
-                  <td style={{textAlign:"center",padding:"6px 4px"}}>{totPrw.asisten}</td>
-                  <td style={{textAlign:"center",padding:"6px 4px"}}>{totPrw.instrumen}</td>
-                  <td style={{textAlign:"center",padding:"6px 4px"}}>{totPrw.onloop}</td>
-                  <td style={{textAlign:"center",padding:"6px 4px"}}>{totPrw.rr}</td>
-                  <td style={{textAlign:"center",padding:"6px 4px"}}>{totPrw.total}</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        )}
-      </Card>
+      
 
       {total===0 && (
         <Card>
