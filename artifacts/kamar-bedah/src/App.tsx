@@ -2007,7 +2007,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
       jamMasuk: jam, jamKeluar: "",
       lokasiMasuk: lokasi, fotoMasukUrl: foto,
       lokasiKeluar: "", fotoKeluarUrl: "",
-      jumlahJamAmbil: "", keperluanLembur: "", keterangan: "", ttd: ""
+      jumlahJamAmbil: "", keperluanLembur: "", keterangan: "", ttd: (peg && peg.paraf ? LEMBUR_PARAF : "")
     };
     showToast("Menyimpan absen masuk...", C.p);
     /* FIX AUDIT #30: append atomic, bukan read-modify-write penuh */
@@ -2069,7 +2069,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
         jenisEntri: "kerja", tanggalAwal: tgl, tanggalAkhir: tgl,
         jamMasuk: "", jamKeluar: jam,
         lokasiKeluar: lokasi, fotoKeluarUrl: foto,
-        jumlahJamAmbil: "", keperluanLembur: "", keterangan: "", ttd: ""
+        jumlahJamAmbil: "", keperluanLembur: "", keterangan: "", ttd: (peg && peg.paraf ? LEMBUR_PARAF : "")
       }];
     }
     showToast("Menyimpan absen pulang...", C.p);
@@ -2686,7 +2686,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
                     <LF label="Keperluan Lembur">
                       <input style={iS} placeholder={(rowForm.jenisEntri||"kerja")==="ambil"?"cth: Pulang awal / izin pribadi":"cth: Menyiapkan alat operasi"} value={rowForm.keperluanLembur||""} onChange={e=>setRowForm((p:any)=>({...p,keperluanLembur:e.target.value}))}/>
                     </LF>
-                    {(rowForm.jenisEntri||"kerja")!=="ambil" && (<LF label="Transportasi (opsional)"><input style={iS} inputMode="numeric" placeholder="cth: 25000 (kosongkan jika tidak ada)" value={rowForm.transportasi||""} onChange={e=>setRowForm((p:any)=>({...p,transportasi:e.target.value}))}/></LF>)}
+                    {(rowForm.jenisEntri||"kerja")!=="ambil" && (<LF label="Transportasi (opsional)"><input style={iS} placeholder="cth: 25000 atau Ojek online (kosongkan jika tidak ada)" value={rowForm.transportasi||""} onChange={e=>setRowForm((p:any)=>({...p,transportasi:e.target.value}))}/></LF>)}
                     {(rowForm.jenisEntri||"kerja")!=="ambil" && (<LF label="Keterangan"><input style={iS} placeholder="Catatan tambahan..." value={rowForm.keterangan||""} onChange={e=>setRowForm((p:any)=>({...p,keterangan:e.target.value}))}/></LF>)}
                     {peg && peg.paraf && (<LF label="Paraf Digital"><div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}><img src={peg.paraf} alt="paraf" style={{height:44,maxWidth:140,background:"#fff",border:"1px solid #CBD5E1",borderRadius:8,padding:2}}/>{rowForm.ttd===LEMBUR_PARAF ? (<><span style={{fontSize:12,fontWeight:700,color:C.s}}>✓ Terpasang</span><button type="button" onClick={()=>setRowForm((p:any)=>({...p,ttd:""}))} style={{background:"#fff",border:"1px solid #CBD5E1",borderRadius:8,color:"#334155",padding:"6px 12px",cursor:"pointer",fontSize:12,fontWeight:700,fontFamily:"inherit"}}>Lepas</button></>) : (<button type="button" onClick={()=>setRowForm((p:any)=>({...p,ttd:LEMBUR_PARAF}))} style={{background:C.pBg,border:"1px solid "+C.p+"33",borderRadius:8,color:C.p,padding:"6px 12px",cursor:"pointer",fontSize:12,fontWeight:700,fontFamily:"inherit"}}>Pakai paraf digital</button>)}</div>{!editRow && rowForm.ttd!==LEMBUR_PARAF && <div style={{fontSize:11,color:C.tL,marginTop:6}}>Kolom tanda tangan dikosongkan: paraf digital dipasang otomatis saat baris baru disimpan.</div>}</LF>)}
                     <LF label={(rowForm.jenisEntri||"kerja")==="ambil"?"Tanda Tangan (inisial nama)":"Tanda Tangan (nama/paraf)"}>
