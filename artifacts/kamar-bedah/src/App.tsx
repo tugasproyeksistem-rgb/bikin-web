@@ -1438,6 +1438,17 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
   const [selYM,  setSelYM]    = useState(nowYM());
   const [editRow, setEditRow] = useState<string|null>(null);
   const [rowForm, setRowForm] = useState<any>({});
+  const [jadwalPrw, setJadwalPrw] = useState<any[]>([]);
+  useEffect(() => {
+    let batal = false;
+    (async () => {
+      try {
+        const r: any = await SUPA_CLIENT.from("kb_jadwal_perawat").select("data");
+        if (!batal) setJadwalPrw((r?.data || []).map((x: any) => x.data).filter(Boolean));
+      } catch { /* tanpa koneksi: kolom Siaga dikosongkan */ }
+    })();
+    return () => { batal = true; };
+  }, []);
   /* FIX AUDIT #44 (MEDIUM/HIGH — Stale Closure di handleSelfieKeluarOtomatis):
      handleSelfieKeluarOtomatis menunggu GPS+kamera (Promise.all, bisa makan
      waktu 1-3 detik atau lebih di jaringan RS yang lambat) sebelum membangun
@@ -2212,7 +2223,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
       setC(4,12,"Paraf",true,true,true,HDR); setC(5,12,"",true,true,true,HDR);
       const jmlBaris = Math.max(daftar.length,20);
       for(let i=0;i<jmlBaris;i++){
-        const b: string[] = i<daftar.length ? lemburBaris(daftar[i],fDMY) : ["","","","","","","","","","","","",""];
+        const b: string[] = i<daftar.length ? lemburBaris(daftar[i],fDMY,lemburSiaga(jadwalPrw,peg.name,String(daftar[i].tanggalAwal||daftar[i].jadwalDinas||""))) : ["","","","","","","","","","","","",""];
         b.forEach((v:string,c:number)=>setC(6+i,c,v,false,!(c===6||c===11),true,i<daftar.length&&daftar[i].jenisEntri==="ambil"?"FFF4ED":undefined));
       }
       const rt = 6+jmlBaris;
@@ -2575,7 +2586,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
               <div className="kb-tambah-lembur" style={{marginBottom:14}}>
                 <Btn full onClick={()=>{stopActiveSelfieStream();setIsLoadingSelfie(false);setShowManualKeluar(false);setEditRow(null);setQuickLemburMode(false);setRowForm({jenisEntri:"",tanggalAwal:"",tanggalAkhir:"",jamMasuk:"",jamKeluar:"",jumlahJamAmbil:"",keperluanLembur:"",keterangan:"",ttd:""});}} style={{marginBottom:8,padding:"14px",fontSize:15,fontWeight:800}}><IkTambah size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Tambah Baris Lembur</Btn>
                 <div style={{display:"flex",gap:8}}>
-                  <PreviewLembur peg={peg} fmtTgl={fDMY} tabungan={tabunganMenitPeg(peg)} onDownload={downloadExcel} bulan={Object.keys(lemburData).filter((k:string)=>k.startsWith(selPeg+"_")).map((k:string)=>k.slice(selPeg.length+1)).sort().map((ym:string)=>({ym,label:ymLabel(ym),daftar:((lemburData[selPeg+"_"+ym]||{}).entries)||[]})).filter((b:any)=>b.daftar.length>0)}/>
+                  <PreviewLembur peg={peg} fmtTgl={fDMY} tabungan={tabunganMenitPeg(peg)} jadwal={jadwalPrw} onDownload={downloadExcel} bulan={Object.keys(lemburData).filter((k:string)=>k.startsWith(selPeg+"_")).map((k:string)=>k.slice(selPeg.length+1)).sort().map((ym:string)=>({ym,label:ymLabel(ym),daftar:((lemburData[selPeg+"_"+ym]||{}).entries)||[]})).filter((b:any)=>b.daftar.length>0)}/>
                   <input ref={fileRef} type="file" accept=".xlsx,.xls" style={{display:"none"}} onChange={e=>{const f=e.target.files?.[0];if(f)handleImportJadwal(f);e.target.value="";}}/>
                   
                 </div>
@@ -3085,7 +3096,7 @@ function lemburTotal(daftar: any[]): { kerja: number; ambil: number } {
   });
   return { kerja, ambil };
 }
-function lemburBaris(e: any, fmtTgl: (s: any) => any): string[] {
+function lemburBaris(e: any, fmtTgl: (s: any) => any, siaga?: string): string[] {
   const tgl = String(fmtTgl(String(e.tanggalAwal || e.jadwalDinas || "")) || "");
   const paraf = String(e.ttd || "");
   if (e.jenisEntri === "ambil") {
@@ -3094,7 +3105,7 @@ function lemburBaris(e: any, fmtTgl: (s: any) => any): string[] {
     return [tgl, "", "", "", "", "", "", "", "", "", jam ? String(jam).replace(".", ",") : "", ket, paraf];
   }
   const m = lemburMenit(e);
-  return [tgl, lemburHHMM(e.dibuatPada), String(e.jamMasuk || ""), String(e.jamKeluar || ""), m ? lemburJam(m) : "", String(e.transportasi || ""), String(e.keperluanLembur || e.keterangan || ""), "", "", "", "", "", paraf];
+  return [tgl, String(siaga || ""), String(e.jamMasuk || ""), String(e.jamKeluar || ""), m ? lemburJam(m) : "", String(e.transportasi || ""), String(e.keperluanLembur || e.keterangan || ""), "", "", "", "", "", paraf];
 }
 const LEMBUR_PARAF = "(paraf digital)";
 function ParafInput(props: { ada: string; info: (m: string) => void; onSimpan: (url: string) => Promise<boolean> }) {
@@ -3175,6 +3186,34 @@ function ParafInput(props: { ada: string; info: (m: string) => void; onSimpan: (
     </div>
   );
 }
+void lemburHHMM;
+const LEMBUR_SIAGA_OK = ["P", "PG", "S", "SG", "LG"];
+function lemburNormNama(nm: any): string {
+  const x = String(nm || "").split(",")[0].toLowerCase().replace(/[.\u00a0]/g, " ").replace(/\s+/g, " ").trim();
+  return x.replace(/^(sr|br|ns|sdr|sdri|ny|tn|bd|bpk|ibu)\s+/, "");
+}
+function lemburSiaga(jadwal: any[], nama: any, tgl: string): string {
+  const m = String(tgl || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m || !Array.isArray(jadwal)) return "";
+  const th = Number(m[1]), bl = Number(m[2]), hr = Number(m[3]);
+  const j = jadwal.find((d: any) => d && Number(d.tahun) === th && Number(d.bulan) === bl);
+  if (!j || !Array.isArray(j.perawat)) return "";
+  const target = lemburNormNama(nama);
+  if (!target) return "";
+  let calon = j.perawat.filter((p: any) => lemburNormNama(p && p.nama) === target);
+  if (calon.length === 0) {
+    const t1 = target.split(" ");
+    calon = j.perawat.filter((p: any) => {
+      const n = lemburNormNama(p && p.nama);
+      if (!n) return false;
+      const n1 = n.split(" ");
+      return t1.every((w: string) => n1.includes(w)) || n1.every((w: string) => t1.includes(w));
+    });
+  }
+  if (calon.length !== 1) return "";
+  const k = String((calon[0] && calon[0].kode && calon[0].kode[hr - 1]) || "").trim().toUpperCase();
+  return LEMBUR_SIAGA_OK.includes(k) ? k : "";
+}
 function lemburTabTeks(m: number | null): string {
   if (m === null || m === undefined) return "belum diisi";
   const a = Math.abs(m);
@@ -3182,9 +3221,9 @@ function lemburTabTeks(m: number | null): string {
 }
 const LEMBUR_TH: React.CSSProperties = { padding: "5px 6px", border: "1px solid #94A3B8", background: "#E0F2F1", fontSize: 11, fontWeight: 700, color: "#16685F", textAlign: "center", whiteSpace: "nowrap" };
 const LEMBUR_TD: React.CSSProperties = { padding: "4px 6px", border: "1px solid #CBD5E1", fontSize: 11, textAlign: "center" };
-function PreviewLembur(props: { peg: any; bulan: { ym: string; label: string; daftar: any[] }[]; onDownload: (ym?: string) => void; fmtTgl: (s: any) => any; tabungan?: number | null }) {
+function PreviewLembur(props: { peg: any; bulan: { ym: string; label: string; daftar: any[] }[]; onDownload: (ym?: string) => void; fmtTgl: (s: any) => any; tabungan?: number | null; jadwal?: any[] }) {
   const [buka, setBuka] = useState(false);
-  const { peg, bulan, onDownload, fmtTgl, tabungan } = props;
+  const { peg, bulan, onDownload, fmtTgl, tabungan, jadwal } = props;
   const [ymPil, setYmPil] = useState<string>("");
   const [jpgBusy, setJpgBusy] = useState(false);
   const refTabel = useRef<HTMLDivElement>(null);
@@ -3260,7 +3299,7 @@ function PreviewLembur(props: { peg: any; bulan: { ym: string; label: string; da
                       <tbody>
                         {urut.map((e: any, i: number) => (
                           <tr key={e.id || i} style={{ background: e.jenisEntri === "ambil" ? "#FFF4ED" : "#fff" }}>
-                            {lemburBaris(e, fmtTgl).map((v, c) => <td key={c} style={{ ...LEMBUR_TD, textAlign: c === 6 || c === 11 ? "left" : "center" }}>{c === 12 && e.ttd === LEMBUR_PARAF && peg.paraf ? <img src={peg.paraf} alt="paraf" style={{ height: 30, maxWidth: 90 }} /> : v}</td>)}
+                            {lemburBaris(e, fmtTgl, lemburSiaga(jadwal || [], peg.name, String(e.tanggalAwal || e.jadwalDinas || ""))).map((v, c) => <td key={c} style={{ ...LEMBUR_TD, textAlign: c === 6 || c === 11 ? "left" : "center" }}>{c === 12 && e.ttd === LEMBUR_PARAF && peg.paraf ? <img src={peg.paraf} alt="paraf" style={{ height: 30, maxWidth: 90 }} /> : v}</td>)}
                           </tr>
                         ))}
                         <tr>
