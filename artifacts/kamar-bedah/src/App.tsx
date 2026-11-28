@@ -2184,9 +2184,10 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
   };
 
 
-  const downloadExcel = () => {
+  const downloadExcel = (ymPilih?: any) => {
+    const ymSel = typeof ymPilih === "string" ? ymPilih : "";
     if(!peg||!selPeg){showToast("Pilih pegawai terlebih dahulu",C.w);return;}
-    const bulanAda: string[] = Object.keys(lemburData).filter((k:string)=>k.startsWith(selPeg+"_")).map((k:string)=>k.slice(selPeg.length+1)).filter((ym:string)=>(((lemburData[selPeg+"_"+ym]||{}).entries)||[]).length>0).sort();
+    const bulanAda: string[] = Object.keys(lemburData).filter((k:string)=>k.startsWith(selPeg+"_")).map((k:string)=>k.slice(selPeg.length+1)).filter((ym:string)=>(((lemburData[selPeg+"_"+ym]||{}).entries)||[]).length>0).filter((ym:string)=>!ymSel||ym===ymSel).sort();
     if(!bulanAda.length){showToast("Belum ada data lembur",C.w);return;}
     const wb = XLSX.utils.book_new();
     const merge = (r1:number,c1:number,r2:number,c2:number)=>({s:{r:r1,c:c1},e:{r:r2,c:c2}});
@@ -2215,10 +2216,11 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
       }
       const rt = 6+jmlBaris;
       for(let c=0;c<13;c++) setC(rt,c,c===0?"Jumlah":c===4?lemburJam(tot.kerja):c===10?lemburJam(tot.ambil):"",true,true,true);
-      const rs = rt+2;
+      for(let c=0;c<=10;c++) setC(rt+1,c,c===0?"TABUNGAN LEMBUR":c===4?lemburTabTeks(tabunganMenitPeg(peg)):"",true,false,true,"FFF9C4",12);
+      const rs = rt+3;
       setC(rs,0,"Mengetahui",true); setC(rs+1,0,"Kepala Seksi",true); setC(rs+1,9,"Kepala Sub Seksi",true);
       setC(rs+5,0,"( ........................ )"); setC(rs+5,9,"( ........................ )");
-      const mg: any[] = [merge(0,7,0,12),merge(4,7,4,9),merge(4,10,4,11),merge(4,12,5,12)];
+      const mg: any[] = [merge(0,7,0,12),merge(4,7,4,9),merge(4,10,4,11),merge(4,12,5,12)]; mg.push(merge(rt+1,0,rt+1,3)); mg.push(merge(rt+1,4,rt+1,10));
       for(let c=0;c<7;c++) mg.push(merge(4,c,5,c));
       ws["!merges"] = mg;
       ws["!cols"] = [{wch:12},{wch:8},{wch:8},{wch:8},{wch:8},{wch:8},{wch:34},{wch:8},{wch:8},{wch:8},{wch:16},{wch:34},{wch:10}];
@@ -2561,9 +2563,9 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
               <div className="kb-tambah-lembur" style={{marginBottom:14}}>
                 <Btn full onClick={()=>{stopActiveSelfieStream();setIsLoadingSelfie(false);setShowManualKeluar(false);setEditRow(null);setQuickLemburMode(false);setRowForm({jenisEntri:"",tanggalAwal:"",tanggalAkhir:"",jamMasuk:"",jamKeluar:"",jumlahJamAmbil:"",keperluanLembur:"",keterangan:"",ttd:""});}} style={{marginBottom:8,padding:"14px",fontSize:15,fontWeight:800}}><IkTambah size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Tambah Baris Lembur</Btn>
                 <div style={{display:"flex",gap:8}}>
-                  <PreviewLembur peg={peg} fmtTgl={fDMY} onDownload={downloadExcel} bulan={Object.keys(lemburData).filter((k:string)=>k.startsWith(selPeg+"_")).map((k:string)=>k.slice(selPeg.length+1)).sort().map((ym:string)=>({ym,label:ymLabel(ym),daftar:((lemburData[selPeg+"_"+ym]||{}).entries)||[]})).filter((b:any)=>b.daftar.length>0)}/>
+                  <PreviewLembur peg={peg} fmtTgl={fDMY} tabungan={tabunganMenitPeg(peg)} onDownload={downloadExcel} bulan={Object.keys(lemburData).filter((k:string)=>k.startsWith(selPeg+"_")).map((k:string)=>k.slice(selPeg.length+1)).sort().map((ym:string)=>({ym,label:ymLabel(ym),daftar:((lemburData[selPeg+"_"+ym]||{}).entries)||[]})).filter((b:any)=>b.daftar.length>0)}/>
                   <input ref={fileRef} type="file" accept=".xlsx,.xls" style={{display:"none"}} onChange={e=>{const f=e.target.files?.[0];if(f)handleImportJadwal(f);e.target.value="";}}/>
-                  <button onClick={downloadExcel} style={{flex:1,background:"#F4F6F8",border:`1px solid ${C.b}`,borderRadius:10,color:C.tL,fontSize:11,fontWeight:700,padding:"8px 10px",cursor:"pointer",fontFamily:"inherit"}}>⬇ Download Excel</button>
+                  
                 </div>
               </div>
 
@@ -2811,11 +2813,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
               </Card>
 
               {/* Download */}
-              <Card style={{marginTop:14,background:"#EDE9FE",border:"1px solid #C4B5FD"}}>
-                <div style={{fontSize:13,fontWeight:700,color:"#075985",marginBottom:8}}><IkUnduh size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Unduh Dokumen Lembur</div>
-                <div style={{fontSize:12,color:"#075985",marginBottom:12,lineHeight:1.6}}>Download file Excel berformat resmi dengan header nama/NIK, tabel lembur, total durasi, dan kolom tanda tangan pejabat.</div>
-                <Btn full onClick={downloadExcel} style={{background:"#075985",color:"#fff"}}>⬇ Download Excel — {peg.name} ({ymLabel(selYM)})</Btn>
-              </Card>
+              
             </>
           )}
 
@@ -3083,11 +3081,42 @@ function lemburBaris(e: any, fmtTgl: (s: any) => any): string[] {
   const m = lemburMenit(e);
   return [tgl, lemburHHMM(e.dibuatPada), String(e.jamMasuk || ""), String(e.jamKeluar || ""), m ? lemburJam(m) : "", "", String(e.keperluanLembur || e.keterangan || ""), "", "", "", "", "", paraf];
 }
+function lemburTabTeks(m: number | null): string {
+  if (m === null || m === undefined) return "belum diisi";
+  const a = Math.abs(m);
+  return (m < 0 ? "-" : "") + Math.floor(a / 60) + " jam " + (a % 60) + " menit";
+}
 const LEMBUR_TH: React.CSSProperties = { padding: "5px 6px", border: "1px solid #94A3B8", background: "#E0F2F1", fontSize: 11, fontWeight: 700, color: "#16685F", textAlign: "center", whiteSpace: "nowrap" };
 const LEMBUR_TD: React.CSSProperties = { padding: "4px 6px", border: "1px solid #CBD5E1", fontSize: 11, textAlign: "center" };
-function PreviewLembur(props: { peg: any; bulan: { ym: string; label: string; daftar: any[] }[]; onDownload: () => void; fmtTgl: (s: any) => any }) {
+function PreviewLembur(props: { peg: any; bulan: { ym: string; label: string; daftar: any[] }[]; onDownload: (ym?: string) => void; fmtTgl: (s: any) => any; tabungan?: number | null }) {
   const [buka, setBuka] = useState(false);
-  const { peg, bulan, onDownload, fmtTgl } = props;
+  const { peg, bulan, onDownload, fmtTgl, tabungan } = props;
+  const [ymPil, setYmPil] = useState<string>("");
+  const [jpgBusy, setJpgBusy] = useState(false);
+  const refTabel = useRef<HTMLDivElement>(null);
+  const bulanUrut = [...bulan].sort((a, b) => b.ym.localeCompare(a.ym));
+  const ymAktif = ymPil && bulanUrut.some((x) => x.ym === ymPil) ? ymPil : (bulanUrut[0] ? bulanUrut[0].ym : "");
+  const bulanTampil = bulanUrut.filter((x) => x.ym === ymAktif);
+  const unduhJpg = async () => {
+    const el = refTabel.current;
+    if (!el || jpgBusy) return;
+    setJpgBusy(true);
+    try {
+      const cv = await html2canvas(el, {
+        backgroundColor: "#ffffff", scale: 2, windowWidth: 1100,
+        onclone: (d: Document) => {
+          const t = d.querySelector("[data-lembur-jpg]") as HTMLElement | null;
+          if (t) { t.style.width = "1000px"; t.style.padding = "12px"; }
+          d.querySelectorAll("div").forEach((n: Element) => { const h = n as HTMLElement; if (h.style && h.style.overflowX === "auto") h.style.overflowX = "visible"; });
+        },
+      });
+      const a = document.createElement("a");
+      a.href = cv.toDataURL("image/jpeg", 0.92);
+      a.download = "Lembur_" + String(peg.name || "pegawai").replace(/\s+/g, "_") + "_" + ymAktif + ".jpg";
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    } catch (err) { console.error("Gagal membuat JPG lembur", err); }
+    setJpgBusy(false);
+  };
   return (
     <>
       <button type="button" onClick={() => setBuka(true)} style={{ flex: 1, background: "#F4F6F8", border: "1px solid #CBD5E1", borderRadius: 10, color: "#475569", fontSize: 11, fontWeight: 700, padding: "8px 10px", cursor: "pointer", fontFamily: "inherit" }}>Preview Data Lembur</button>
@@ -3100,16 +3129,26 @@ function PreviewLembur(props: { peg: any; bulan: { ym: string; label: string; da
                 <div style={{ fontSize: 12, color: "#64748B" }}>{peg.name} · NIK: {peg.nik || "-"}</div>
               </div>
               <div style={{ display: "flex", gap: 8 }}>
-                <button type="button" onClick={onDownload} style={{ background: "#16685F", border: "none", borderRadius: 10, color: "#fff", fontSize: 13, fontWeight: 700, padding: "9px 16px", cursor: "pointer", fontFamily: "inherit" }}>Download Excel</button>
+                <button type="button" onClick={() => onDownload(ymAktif)} style={{ background: "#16685F", border: "none", borderRadius: 10, color: "#fff", fontSize: 13, fontWeight: 700, padding: "9px 16px", cursor: "pointer", fontFamily: "inherit" }}>Download Excel</button>
+                <button type="button" disabled={jpgBusy || !ymAktif} onClick={unduhJpg} style={{ background: "#0369A1", border: "none", borderRadius: 10, color: "#fff", fontSize: 13, fontWeight: 700, padding: "9px 16px", cursor: "pointer", fontFamily: "inherit", opacity: jpgBusy || !ymAktif ? 0.6 : 1 }}>{jpgBusy ? "Membuat JPG..." : "Download JPG"}</button>
                 <button type="button" onClick={() => setBuka(false)} style={{ background: "#fff", border: "2px solid #CBD5E1", borderRadius: 10, color: "#475569", fontSize: 13, fontWeight: 700, padding: "9px 16px", cursor: "pointer", fontFamily: "inherit" }}>Tutup</button>
               </div>
             </div>
             {bulan.length === 0 && <div style={{ fontSize: 13, color: "#64748B", padding: "16px 0" }}>Belum ada data lembur.</div>}
-            {bulan.map((b) => {
+            {bulanUrut.length > 0 && (
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginBottom: 12 }}>
+                <span style={{ fontSize: 13, fontWeight: 700, color: "#334155" }}>Pilih bulan:</span>
+                <select value={ymAktif} onChange={(ev) => setYmPil(ev.target.value)} style={{ padding: "8px 10px", borderRadius: 10, border: "1.5px solid #9CA3AF", fontSize: 13, fontFamily: "inherit", background: "#fff" }}>
+                  {bulanUrut.map((x) => <option key={x.ym} value={x.ym}>{x.label}</option>)}
+                </select>
+              </div>
+            )}
+            {bulanTampil.map((b) => {
               const urut = lemburUrut(b.daftar);
               const tot = lemburTotal(urut);
               return (
-                <div key={b.ym} style={{ marginBottom: 18 }}>
+                <div key={b.ym} ref={refTabel} data-lembur-jpg="1" style={{ marginBottom: 18, background: "#fff" }}>
+                  <div style={{ fontSize: 12, color: "#64748B", marginBottom: 2 }}>{peg.name} · NIK: {peg.nik || "-"}</div>
                   <div style={{ fontSize: 13, fontWeight: 800, color: "#334155", marginBottom: 6 }}>Lembur Bulan: {b.label} · lembur {lemburJam(tot.kerja)} jam · diambil {lemburJam(tot.ambil)} jam</div>
                   <div style={{ overflowX: "auto" }}>
                     <table style={{ borderCollapse: "collapse", minWidth: 900, width: "100%" }}>
@@ -3136,6 +3175,9 @@ function PreviewLembur(props: { peg: any; bulan: { ym: string; label: string; da
                           <td colSpan={5} style={LEMBUR_TD}></td>
                           <td style={{ ...LEMBUR_TD, fontWeight: 800 }}>{lemburJam(tot.ambil)}</td>
                           <td colSpan={2} style={LEMBUR_TD}></td>
+                        </tr>
+                        <tr>
+                          <td colSpan={13} style={{ ...LEMBUR_TD, textAlign: "left", background: "#FFF9C4", fontSize: 14, fontWeight: 800, color: "#16685F", padding: "8px 10px" }}>TABUNGAN LEMBUR : {lemburTabTeks(tabungan === undefined ? null : tabungan)}</td>
                         </tr>
                       </tbody>
                     </table>
