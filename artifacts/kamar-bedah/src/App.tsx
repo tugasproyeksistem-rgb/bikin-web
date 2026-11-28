@@ -2674,6 +2674,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
                     <LF label="Keperluan Lembur">
                       <input style={iS} placeholder={(rowForm.jenisEntri||"kerja")==="ambil"?"cth: Pulang awal / izin pribadi":"cth: Menyiapkan alat operasi"} value={rowForm.keperluanLembur||""} onChange={e=>setRowForm((p:any)=>({...p,keperluanLembur:e.target.value}))}/>
                     </LF>
+                    {(rowForm.jenisEntri||"kerja")!=="ambil" && (<LF label="Transportasi (opsional)"><input style={iS} inputMode="numeric" placeholder="cth: 25000 (kosongkan jika tidak ada)" value={rowForm.transportasi||""} onChange={e=>setRowForm((p:any)=>({...p,transportasi:e.target.value}))}/></LF>)}
                     {(rowForm.jenisEntri||"kerja")!=="ambil" && (<LF label="Keterangan"><input style={iS} placeholder="Catatan tambahan..." value={rowForm.keterangan||""} onChange={e=>setRowForm((p:any)=>({...p,keterangan:e.target.value}))}/></LF>)}
                     <LF label={(rowForm.jenisEntri||"kerja")==="ambil"?"Tanda Tangan (inisial nama)":"Tanda Tangan (nama/paraf)"}>
                       <input style={iS} placeholder={(rowForm.jenisEntri||"kerja")==="ambil"?"Inisial nama":"Nama atau paraf"} value={rowForm.ttd||""} onChange={e=>setRowForm((p:any)=>({...p,ttd:e.target.value}))}/>
@@ -3079,7 +3080,7 @@ function lemburBaris(e: any, fmtTgl: (s: any) => any): string[] {
     return [tgl, "", "", "", "", "", "", "", "", "", jam ? String(jam).replace(".", ",") : "", ket, paraf];
   }
   const m = lemburMenit(e);
-  return [tgl, lemburHHMM(e.dibuatPada), String(e.jamMasuk || ""), String(e.jamKeluar || ""), m ? lemburJam(m) : "", "", String(e.keperluanLembur || e.keterangan || ""), "", "", "", "", "", paraf];
+  return [tgl, lemburHHMM(e.dibuatPada), String(e.jamMasuk || ""), String(e.jamKeluar || ""), m ? lemburJam(m) : "", String(e.transportasi || ""), String(e.keperluanLembur || e.keterangan || ""), "", "", "", "", "", paraf];
 }
 function lemburTabTeks(m: number | null): string {
   if (m === null || m === undefined) return "belum diisi";
