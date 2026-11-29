@@ -2249,7 +2249,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
       setC(0,0,"Lembur Bulan",true); setC(0,2,": "+ymLabel(ym));
       setC(1,0,"Nama",true); setC(1,2,": "+peg.name);
       setC(2,0,"Nik",true); setC(2,2,": "+(peg.nik||"-"));
-      setC(0,7,"Sisa Jam Lembur Bln Lalu : ........... + "+lemburJam(tot.kerja)+" = ........... - "+lemburJam(tot.ambil)+" = ...........");
+      
       const HDR = "E0F2F1";
       ["Tgl","Siaga","Awal","Akhir","Jam L","Transp","Jenis"].forEach((h:string,i:number)=>{ setC(4,i,h,true,true,true,HDR); setC(5,i,"",true,true,true,HDR); });
       setC(4,7,"Lembur di Gaji",true,true,true,HDR); setC(4,8,"",true,true,true,HDR); setC(4,9,"",true,true,true,HDR);
@@ -2268,7 +2268,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
       const rs = rt+3;
       setC(rs,0,"Mengetahui",true); setC(rs+1,0,"Kepala Ruang",true); setC(rs+1,9,"Kepala Bidang",true);
       const ketRuangX = String(pengesah.kepRuang||((lemburData[selPeg+"_"+ym]||{}).kepRuang)||""); const ketBidangX = String(pengesah.kepBidang||((lemburData[selPeg+"_"+ym]||{}).kepBidang)||""); setC(rs+5,0,ketRuangX?"( "+ketRuangX+" )":"( ........................ )"); setC(rs+5,9,ketBidangX?"( "+ketBidangX+" )":"( ........................ )");
-      const mg: any[] = [merge(0,7,0,12),merge(4,7,4,9),merge(4,10,4,11),merge(4,12,5,12)]; mg.push(merge(rt+1,0,rt+1,3)); mg.push(merge(rt+1,4,rt+1,10));
+      const mg: any[] = [merge(4,7,4,9),merge(4,10,4,11),merge(4,12,5,12)]; mg.push(merge(rt+1,0,rt+1,3)); mg.push(merge(rt+1,4,rt+1,10));
       for(let c=0;c<7;c++) mg.push(merge(4,c,5,c));
       ws["!merges"] = mg;
       ws["!cols"] = [{wch:12},{wch:8},{wch:8},{wch:8},{wch:8},{wch:8},{wch:34},{wch:8},{wch:8},{wch:8},{wch:16},{wch:34},{wch:10}];
@@ -2498,7 +2498,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
     setC(0,0,"Lembur Bulan",true); setC(0,2,": "+ymLabel(ym));
     setC(1,0,"Nama",true); setC(1,2,": "+pg.name);
     setC(2,0,"Nik",true); setC(2,2,": "+(pg.nik||"-"));
-    setC(0,7,"Sisa Jam Lembur Bln Lalu : ........... + "+lemburJam(tot.kerja)+" = ........... - "+lemburJam(tot.ambil)+" = ...........");
+    
     const HDR = "E0F2F1";
     ["Tgl","Siaga","Awal","Akhir","Jam L","Transp","Jenis"].forEach((h:string,i:number)=>{ setC(4,i,h,true,true,true,HDR); setC(5,i,"",true,true,true,HDR); });
     setC(4,7,"Lembur di Gaji",true,true,true,HDR); setC(4,8,"",true,true,true,HDR); setC(4,9,"",true,true,true,HDR);
@@ -2518,7 +2518,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
     setC(rs,0,"Mengetahui",true); setC(rs+1,0,"Kepala Ruang",true); setC(rs+1,9,"Kepala Bidang",true);
     setC(rs+5,0,namaRuang?"( "+namaRuang+" )":"( ........................ )");
     setC(rs+5,9,namaBidang?"( "+namaBidang+" )":"( ........................ )");
-    const mg: any[] = [merge(0,7,0,12),merge(4,7,4,9),merge(4,10,4,11),merge(4,12,5,12)]; mg.push(merge(rt+1,0,rt+1,3)); mg.push(merge(rt+1,4,rt+1,10));
+    const mg: any[] = [merge(4,7,4,9),merge(4,10,4,11),merge(4,12,5,12)]; mg.push(merge(rt+1,0,rt+1,3)); mg.push(merge(rt+1,4,rt+1,10));
     for(let c=0;c<7;c++) mg.push(merge(4,c,5,c));
     ws["!merges"] = mg;
     ws["!cols"] = [{wch:12},{wch:8},{wch:8},{wch:8},{wch:8},{wch:8},{wch:34},{wch:8},{wch:8},{wch:8},{wch:16},{wch:34},{wch:10}];
