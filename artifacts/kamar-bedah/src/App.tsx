@@ -2428,14 +2428,108 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
         const totalMins = totalMinsKerja - totalMinsAmbil;
         return {id:p.id, name:p.name, nik:p.nik||"—", jumlahHari:ents.length, totalMins, totalMinsKerja, totalMinsAmbil, entries:ents, kepRuang:pengesah.kepRuang||rec2.kepRuang||"", kepBidang:pengesah.kepBidang||rec2.kepBidang||"", tabungan:tabunganMenitPeg(p)};
       });
-      downloadRekapExcelCore(baris);
+      await downloadRekapExcelCore(baris);
       if(dariServer) showToast("Rekap diunduh dari data server terbaru", C.s);
     } finally {
       setRekapBusy(false);
     }
   };
 
-  const downloadRekapExcelCore = (rekapRows: any[]) => {
+  /* Sheet form lembur satu pegawai + satu bulan: bentuknya SAMA dengan Excel Preview (dipakai Rekap Bulanan). */
+  const buatSheetFormLembur = (pg:any, ym:string, entries:any[], namaRuang:string, namaBidang:string): any => {
+    const merge = (r1:number,c1:number,r2:number,c2:number)=>({s:{r:r1,c:c1},e:{r:r2,c:c2}});
+    const daftar = lemburUrut(entries||[]);
+    const tot = lemburTotal(daftar);
+    const ws: any = XLSX.utils.aoa_to_sheet([]);
+    const setC = (r:number,c:number,v:any,bold?:boolean,center?:boolean,border?:boolean,bg?:string,fs?:number)=>{
+      ws[XLSX.utils.encode_cell({r,c})] = xlsxCell(v,bold,center,border,bg,fs);
+    };
+    setC(0,0,"Lembur Bulan",true); setC(0,2,": "+ymLabel(ym));
+    setC(1,0,"Nama",true); setC(1,2,": "+pg.name);
+    setC(2,0,"Nik",true); setC(2,2,": "+(pg.nik||"-"));
+    setC(0,7,"Sisa Jam Lembur Bln Lalu : ........... + "+lemburJam(tot.kerja)+" = ........... - "+lemburJam(tot.ambil)+" = ...........");
+    const HDR = "E0F2F1";
+    ["Tgl","Siaga","Awal","Akhir","Jam L","Transp","Jenis"].forEach((h:string,i:number)=>{ setC(4,i,h,true,true,true,HDR); setC(5,i,"",true,true,true,HDR); });
+    setC(4,7,"Lembur di Gaji",true,true,true,HDR); setC(4,8,"",true,true,true,HDR); setC(4,9,"",true,true,true,HDR);
+    ["Awal","Akhir","Jam L"].forEach((h:string,i:number)=>setC(5,7+i,h,true,true,true,HDR));
+    setC(4,10,"Ambil Jam Lembur",true,true,true,HDR); setC(4,11,"",true,true,true,HDR);
+    setC(5,10,"Sisa Jam Lembur",true,true,true,HDR); setC(5,11,"Keterangan",true,true,true,HDR);
+    setC(4,12,"Paraf",true,true,true,HDR); setC(5,12,"",true,true,true,HDR);
+    const jmlBaris = Math.max(daftar.length,20);
+    for(let i=0;i<jmlBaris;i++){
+      const b: string[] = i<daftar.length ? lemburBaris(daftar[i],fDMY,lemburSiaga(jadwalPrw,pg.name,String(daftar[i].tanggalAwal||daftar[i].jadwalDinas||""))) : ["","","","","","","","","","","","",""];
+      b.forEach((v:string,c:number)=>setC(6+i,c,v,false,!(c===6||c===11),true,i<daftar.length&&daftar[i].jenisEntri==="ambil"?"FFF4ED":undefined));
+    }
+    const rt = 6+jmlBaris;
+    for(let c=0;c<13;c++) setC(rt,c,c===0?"Jumlah":c===4?lemburJam(tot.kerja):c===10?lemburJam(tot.ambil):"",true,true,true);
+    for(let c=0;c<=10;c++) setC(rt+1,c,c===0?"TABUNGAN LEMBUR":c===4?lemburTabTeks(tabunganMenitPeg(pg)):"",true,false,true,"FFF9C4",12);
+    const rs = rt+3;
+    setC(rs,0,"Mengetahui",true); setC(rs+1,0,"Kepala Ruang",true); setC(rs+1,9,"Kepala Bidang",true);
+    setC(rs+5,0,namaRuang?"( "+namaRuang+" )":"( ........................ )");
+    setC(rs+5,9,namaBidang?"( "+namaBidang+" )":"( ........................ )");
+    const mg: any[] = [merge(0,7,0,12),merge(4,7,4,9),merge(4,10,4,11),merge(4,12,5,12)]; mg.push(merge(rt+1,0,rt+1,3)); mg.push(merge(rt+1,4,rt+1,10));
+    for(let c=0;c<7;c++) mg.push(merge(4,c,5,c));
+    ws["!merges"] = mg;
+    ws["!cols"] = [{wch:12},{wch:8},{wch:8},{wch:8},{wch:8},{wch:8},{wch:34},{wch:8},{wch:8},{wch:8},{wch:16},{wch:34},{wch:10}];
+    ws["!ref"] = XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rs+5,c:12}});
+    return ws;
+  };
+
+  /* Tulis Excel Rekap; tiap sheet pegawai yang punya paraf digital: teks "(paraf digital)" diganti foto parafnya.
+     Kalau gagal, file tetap diunduh tanpa gambar. */
+  const tulisExcelParafPerSheet = async (wbX:any, namaFile:string, parafPerSheet:Record<string,string>) => {
+    if(!Object.keys(parafPerSheet).length){ XLSX.writeFile(wbX, namaFile); return; }
+    try {
+      const buf = XLSX.write(wbX,{bookType:"xlsx",type:"array"});
+      const mod:any = await import("exceljs");
+      const ExcelJS:any = mod.default || mod;
+      const wb2 = new ExcelJS.Workbook();
+      await wb2.xlsx.load(buf);
+      for(const nama of Object.keys(parafPerSheet)){
+        try {
+          const sh:any = wb2.getWorksheet(nama);
+          if(!sh) continue;
+          let dataUrl = String(parafPerSheet[nama]);
+          if(!dataUrl.startsWith("data:")){
+            const resp = await fetch(dataUrl);
+            const blob = await resp.blob();
+            dataUrl = await new Promise<string>((ok,gagal)=>{ const fr=new FileReader(); fr.onload=()=>ok(String(fr.result)); fr.onerror=()=>gagal(new Error("baca paraf")); fr.readAsDataURL(blob); });
+          }
+          const jenis = ((dataUrl.match(/^data:image\/(png|jpeg|jpg|gif)/i)||[])[1]||"png").toLowerCase();
+          const ext = jenis==="jpg" ? "jpeg" : jenis;
+          const dim = await new Promise<{w:number;h:number}>(res=>{ const im=new Image(); im.onload=()=>res({w:im.naturalWidth||3,h:im.naturalHeight||1}); im.onerror=()=>res({w:3,h:1}); im.src=dataUrl; });
+          const skala = Math.min(78/dim.w, 28/dim.h);
+          const lebar = Math.max(10, Math.round(dim.w*skala));
+          const tinggi = Math.max(10, Math.round(dim.h*skala));
+          const idGambar = wb2.addImage({base64: dataUrl, extension: ext});
+          sh.getColumn(13).width = 13;
+          sh.eachRow((row:any, nomor:number)=>{
+            const sel = row.getCell(13);
+            if(typeof sel.value==="string" && sel.value.toLowerCase().indexOf("paraf digital")>=0){
+              sel.value = "";
+              row.height = 26;
+              sh.addImage(idGambar,{
+                tl:{col:12+Math.max(0,(96-lebar)/2/96), row:(nomor-1)+Math.max(0,(34-tinggi)/2/34)},
+                ext:{width:lebar, height:tinggi}
+              });
+            }
+          });
+        } catch { /* paraf pegawai ini dilewati, sheet lain lanjut */ }
+      }
+      const out = await wb2.xlsx.writeBuffer();
+      const blobOut = new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blobOut);
+      a.download = namaFile;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(a.href), 2000);
+    } catch {
+      XLSX.writeFile(wbX, namaFile);
+      showToast("Foto paraf tidak bisa dimasukkan ke Excel, file diunduh tanpa gambar", C.w);
+    }
+  };
+
+  const downloadRekapExcelCore = async (rekapRows: any[]) => {
     if(!rekapRows.length){showToast("Belum ada data pegawai",C.w);return;}
     const ws = XLSX.utils.aoa_to_sheet([]);
     const merge=(r1:number,c1:number,r2:number,c2:number)=>({s:{r:r1,c:c1},e:{r:r2,c:c2}});
@@ -2490,33 +2584,19 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
     ws["!ref"]=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:footRow,c:8}});
     const wb=XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb,ws,"Rekap Lembur");
-    /* Detail sheets per employee */
+    /* Sheet per pegawai: form yang SAMA dengan Excel Preview (buatSheetFormLembur) */
+    const parafPerSheet: Record<string,string> = {};
     rekapRows.forEach((r:any)=>{
       if(!r.entries.length) return;
-      const ws2=XLSX.utils.aoa_to_sheet([]);
-      const s2=(row:number,col:number,v:any,bold?:boolean,center?:boolean,border?:boolean,bg?:string)=>{
-        const st:any={font:{bold:!!bold,sz:10},alignment:{horizontal:center?"center":"left",vertical:"center"}};
-        if(border) st.border={top:{style:"thin"},bottom:{style:"thin"},left:{style:"thin"},right:{style:"thin"}};
-        if(bg) st.fill={fgColor:{rgb:bg},patternType:"solid"};
-        ws2[XLSX.utils.encode_cell({r:row,c:col})]={v,t:"s",s:st} as XLSX.CellObject;
-      };
-      s2(0,0,r.name,true,false); s2(0,2,r.nik,false,false);
-      ["No","Tgl Awal Lembur","Tgl Akhir Lembur","Jam Masuk","Jam Keluar","Keperluan","Keterangan"].forEach((h,i)=>s2(1,i,h,true,true,true,"16685F"));
-      r.entries.forEach((e:any,i:number)=>{
-        const row=2+i; const bg=i%2===0?"F0FFF8":undefined;
-        const isAmbil = e.jenisEntri==="ambil";
-        const masukCol  = isAmbil ? (e.jamPengambilan||"—") : (e.jamMasuk||"");
-        const keluarCol = isAmbil ? "—" : (e.jamKeluar||"");
-        const kepCol    = isAmbil ? `[PENGAMBILAN -${Number(e.jumlahJamAmbil)||0} jam] ${e.keperluanLembur||""}`.trim() : (e.keperluanLembur||"");
-        /* FIX AUDIT #41: pakai i+1 (index array), bukan e.no statis yang bisa bentrok */
-        [String(i+1),e.tanggalAwal||e.jadwalDinas||"",e.tanggalAkhir||"",masukCol,keluarCol,kepCol,e.keterangan||""].forEach((v,c)=>s2(row,c,v,false,c===0||c===3||c===4,true,bg));
-      });
-      ws2["!ref"]=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:2+r.entries.length,c:6}});
-      ws2["!cols"]=[{wch:4},{wch:16},{wch:16},{wch:14},{wch:14},{wch:24},{wch:20}];
-      const safeName=r.name.replace(/[\\/?*[\]:]/g,"").substring(0,28);
-      XLSX.utils.book_append_sheet(wb,ws2,safeName);
+      const pg:any = lemburPegawai.find((x:any)=>x.id===r.id) || {id:r.id, name:r.name, nik:r.nik};
+      const ws2 = buatSheetFormLembur(pg, rekapYM, r.entries, String(r.kepRuang||""), String(r.kepBidang||""));
+      const asli = (r.name.replace(/[\\/?*[\]:]/g,"").substring(0,28)) || "Pegawai";
+      let nama = asli; let nomor = 2;
+      while(wb.SheetNames.indexOf(nama)>=0){ nama = asli.substring(0,25)+" "+nomor; nomor++; }
+      XLSX.utils.book_append_sheet(wb,ws2,nama);
+      if(pg.paraf) parafPerSheet[nama] = String(pg.paraf);
     });
-    XLSX.writeFile(wb,`RekapLembur_${rekapYM}.xlsx`);
+    await tulisExcelParafPerSheet(wb, `RekapLembur_${rekapYM}.xlsx`, parafPerSheet);
     showToast("File rekap berhasil diunduh",C.s);
   };
 
