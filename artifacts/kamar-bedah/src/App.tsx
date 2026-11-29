@@ -1513,6 +1513,32 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
   const [showManualKeluar, setShowManualKeluar] = useState(false);
   const [kepRuang, setKepRuang]   = useState("");
   const [kepBidang, setKepBidang] = useState("");
+  const [pengesah, setPengesah] = useState<{kepRuang:string;kepBidang:string}>({kepRuang:"",kepBidang:""});
+  useEffect(()=>{
+    let batal = false;
+    const muat = async () => {
+      try {
+        const r: any = await SUPA_CLIENT.from("kamar_bedah_config").select("value").eq("key","lembur_pengesah");
+        if(!batal && !r.error){
+          const v = (r.data||[])[0]?.value;
+          let j: any = {};
+          if(v){ try{ j = JSON.parse(v)||{}; }catch{ j = {}; } }
+          setPengesah({kepRuang:String(j.kepRuang||""), kepBidang:String(j.kepBidang||"")});
+        }
+      } catch { /* offline: pakai nilai per bulan */ }
+    };
+    muat();
+    window.addEventListener("focus", muat);
+    return () => { batal = true; window.removeEventListener("focus", muat); };
+  },[]);
+  const simpanPengesah = async (kr:string, kb:string): Promise<boolean> => {
+    try {
+      const {error}: any = await SUPA_CLIENT.from("kamar_bedah_config").upsert({key:"lembur_pengesah", value:JSON.stringify({kepRuang:kr, kepBidang:kb})},{onConflict:"key"});
+      if(error){ showToast("Gagal menyimpan tanda tangan pejabat: "+(error.message||"error"), C.d); return false; }
+      setPengesah({kepRuang:kr, kepBidang:kb});
+      return true;
+    } catch { showToast("Gagal menyimpan tanda tangan pejabat", C.d); return false; }
+  };
   const [pegForm,  setPegForm]    = useState({name:"", nik:""});
   const [rekapYM,  setRekapYM]    = useState(nowYM());
   const fileRef = useRef<HTMLInputElement>(null);
@@ -1539,6 +1565,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
     }
   };
   const [supaLemburBusy, setSupaLemburBusy] = useState(false);
+  const [rekapBusy, setRekapBusy] = useState(false);
   const [supaLemburYM, setSupaLemburYM] = useState(nowYM());
   const [dbxLemburBusy, setDbxLemburBusy] = useState(false);
   const [dbxLemburYM, setDbxLemburYM]     = useState(nowYM());
@@ -1562,6 +1589,10 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
       setKepRuang(""); setKepBidang("");
     }
   },[key, lemburData]);
+  useEffect(()=>{
+    if(pengesah.kepRuang) setKepRuang(pengesah.kepRuang);
+    if(pengesah.kepBidang) setKepBidang(pengesah.kepBidang);
+  },[pengesah, key, lemburData]);
 
   /* ── writeLemburKey: DB-first untuk SATU key "${pegId}_${period}" saja.
      Granular — tidak menyentuh key/pegawai/periode lain, sehingga edit
@@ -2138,6 +2169,11 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
   };
 
   const saveSigs = async () => {
+    const okG = await simpanPengesah(kepRuang, kepBidang);
+    if(!key){ if(okG) showToast("Tanda tangan tersimpan untuk semua pegawai",C.s); return; }
+    await saveSigsBulan();
+  };
+  const saveSigsBulan = async () => {
     if(!key) return;
     /* FIX BUG #8: pakai rec TERBARU dari lemburData[key] — kalau tidak,
        menyimpan tanda tangan bisa ikut menimpa `entries` dengan versi lama
@@ -2231,7 +2267,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
       for(let c=0;c<=10;c++) setC(rt+1,c,c===0?"TABUNGAN LEMBUR":c===4?lemburTabTeks(tabunganMenitPeg(peg)):"",true,false,true,"FFF9C4",12);
       const rs = rt+3;
       setC(rs,0,"Mengetahui",true); setC(rs+1,0,"Kepala Ruang",true); setC(rs+1,9,"Kepala Bidang",true);
-      const ketRuangX = String(((lemburData[selPeg+"_"+ym]||{}).kepRuang)||""); const ketBidangX = String(((lemburData[selPeg+"_"+ym]||{}).kepBidang)||""); setC(rs+5,0,ketRuangX?"( "+ketRuangX+" )":"( ........................ )"); setC(rs+5,9,ketBidangX?"( "+ketBidangX+" )":"( ........................ )");
+      const ketRuangX = String(pengesah.kepRuang||((lemburData[selPeg+"_"+ym]||{}).kepRuang)||""); const ketBidangX = String(pengesah.kepBidang||((lemburData[selPeg+"_"+ym]||{}).kepBidang)||""); setC(rs+5,0,ketRuangX?"( "+ketRuangX+" )":"( ........................ )"); setC(rs+5,9,ketBidangX?"( "+ketBidangX+" )":"( ........................ )");
       const mg: any[] = [merge(0,7,0,12),merge(4,7,4,9),merge(4,10,4,11),merge(4,12,5,12)]; mg.push(merge(rt+1,0,rt+1,3)); mg.push(merge(rt+1,4,rt+1,10));
       for(let c=0;c<7;c++) mg.push(merge(4,c,5,c));
       ws["!merges"] = mg;
@@ -2303,10 +2339,53 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
       return s + Math.round(jam*60);
     },0);
     const totalMins = totalMinsKerja - totalMinsAmbil; // saldo bersih
-    return {id:p.id, name:p.name, nik:p.nik||"—", jumlahHari:ents.length, totalMins, totalMinsKerja, totalMinsAmbil, entries:ents, kepRuang:rec2.kepRuang||"", kepBidang:rec2.kepBidang||"", tabungan:tabunganMenitPeg(p)};
+    return {id:p.id, name:p.name, nik:p.nik||"—", jumlahHari:ents.length, totalMins, totalMinsKerja, totalMinsAmbil, entries:ents, kepRuang:pengesah.kepRuang||rec2.kepRuang||"", kepBidang:pengesah.kepBidang||rec2.kepBidang||"", tabungan:tabunganMenitPeg(p)};
   });
 
-  const downloadRekapExcel = () => {
+  const downloadRekapExcel = async () => {
+    if(rekapBusy) return;
+    setRekapBusy(true);
+    try {
+      let ld: Record<string,any> = lemburData;
+      let dariServer = false;
+      try {
+        const r: any = await withTimeout(
+          Promise.resolve(SUPA_CLIENT.from("kb_lembur_data").select("id,data").like("id","%"+rekapYM)) as Promise<any>,
+          15000, "Ambil data lembur"
+        );
+        if(r?.error) throw new Error(r.error.message || "Gagal membaca Supabase");
+        const segar: Record<string,any> = {};
+        (r?.data||[]).forEach((row:any)=>{ segar[row.id] = typeof row.data==="string" ? JSON.parse(row.data) : row.data; });
+        ld = {...lemburData, ...segar};
+        dariServer = true;
+      } catch(err:any) {
+        showToast("Server tidak bisa dihubungi, rekap memakai data di perangkat ini", C.w);
+      }
+      const baris = lemburPegawai.map((p:any)=>{
+        const rec2: any = ld[p.id+"_"+rekapYM] || {entries:[]};
+        const ents: any[] = rec2.entries || [];
+        const totalMinsKerja = ents.reduce((s2:number,e:any)=>{
+          if(e.jenisEntri==="ambil") return s2;
+          if(!e.jamMasuk||!e.jamKeluar) return s2;
+          const [h1,m1]=e.jamMasuk.split(":").map(Number);
+          const [h2,m2]=e.jamKeluar.split(":").map(Number);
+          let m=(h2*60+m2)-(h1*60+m1); if(m<0) m+=24*60; return s2+(m>0?m:0);
+        },0);
+        const totalMinsAmbil = ents.reduce((s2:number,e:any)=>{
+          if(e.jenisEntri!=="ambil") return s2;
+          return s2 + Math.round((Number(e.jumlahJamAmbil)||0)*60);
+        },0);
+        const totalMins = totalMinsKerja - totalMinsAmbil;
+        return {id:p.id, name:p.name, nik:p.nik||"—", jumlahHari:ents.length, totalMins, totalMinsKerja, totalMinsAmbil, entries:ents, kepRuang:pengesah.kepRuang||rec2.kepRuang||"", kepBidang:pengesah.kepBidang||rec2.kepBidang||"", tabungan:tabunganMenitPeg(p)};
+      });
+      downloadRekapExcelCore(baris);
+      if(dariServer) showToast("Rekap diunduh dari data server terbaru", C.s);
+    } finally {
+      setRekapBusy(false);
+    }
+  };
+
+  const downloadRekapExcelCore = (rekapRows: any[]) => {
     if(!rekapRows.length){showToast("Belum ada data pegawai",C.w);return;}
     const ws = XLSX.utils.aoa_to_sheet([]);
     const merge=(r1:number,c1:number,r2:number,c2:number)=>({s:{r:r1,c:c1},e:{r:r2,c:c2}});
@@ -2586,7 +2665,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
               <div className="kb-tambah-lembur" style={{marginBottom:14}}>
                 <Btn full onClick={()=>{stopActiveSelfieStream();setIsLoadingSelfie(false);setShowManualKeluar(false);setEditRow(null);setQuickLemburMode(false);setRowForm({jenisEntri:"",tanggalAwal:"",tanggalAkhir:"",jamMasuk:"",jamKeluar:"",jumlahJamAmbil:"",keperluanLembur:"",keterangan:"",ttd:""});}} style={{marginBottom:8,padding:"14px",fontSize:15,fontWeight:800}}><IkTambah size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Tambah Baris Lembur</Btn>
                 <div style={{display:"flex",gap:8}}>
-                  <PreviewLembur peg={peg} fmtTgl={fDMY} tabungan={tabunganMenitPeg(peg)} jadwal={jadwalPrw} onDownload={downloadExcel} bulan={Object.keys(lemburData).filter((k:string)=>k.startsWith(selPeg+"_")).map((k:string)=>k.slice(selPeg.length+1)).sort().map((ym:string)=>({ym,label:ymLabel(ym),kepRuang:String(((lemburData[selPeg+"_"+ym]||{}).kepRuang)||""),kepBidang:String(((lemburData[selPeg+"_"+ym]||{}).kepBidang)||""),daftar:((lemburData[selPeg+"_"+ym]||{}).entries)||[]})).filter((b:any)=>b.daftar.length>0)}/>
+                  <PreviewLembur peg={peg} fmtTgl={fDMY} tabungan={tabunganMenitPeg(peg)} jadwal={jadwalPrw} onDownload={downloadExcel} bulan={Object.keys(lemburData).filter((k:string)=>k.startsWith(selPeg+"_")).map((k:string)=>k.slice(selPeg.length+1)).sort().map((ym:string)=>({ym,label:ymLabel(ym),kepRuang:pengesah.kepRuang||String(((lemburData[selPeg+"_"+ym]||{}).kepRuang)||""),kepBidang:pengesah.kepBidang||String(((lemburData[selPeg+"_"+ym]||{}).kepBidang)||""),daftar:((lemburData[selPeg+"_"+ym]||{}).entries)||[]})).filter((b:any)=>b.daftar.length>0)}/>
                   <input ref={fileRef} type="file" accept=".xlsx,.xls" style={{display:"none"}} onChange={e=>{const f=e.target.files?.[0];if(f)handleImportJadwal(f);e.target.value="";}}/>
                   
                 </div>
@@ -2862,45 +2941,8 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
                   <input style={iS} type="month" value={rekapYM} onChange={e=>setRekapYM(e.target.value)}/>
                 </LF>
               </div>
-              <Btn onClick={downloadRekapExcel} style={{background:"#075985",color:"#fff",whiteSpace:"nowrap"}}>⬇ Download Excel Rekap</Btn>
+              <Btn onClick={downloadRekapExcel} disabled={rekapBusy} style={{background:rekapBusy?"#07598588":"#075985",color:"#fff",whiteSpace:"nowrap"}}>{rekapBusy?"Mengambil data...":"⬇ Download Excel Rekap"}</Btn>
             </div>
-          </Card>
-
-          {/* ── Supabase cloud download ── */}
-          <Card style={{background:"#EEF2FF",border:"1.5px solid #6366F133",marginBottom:14}}>
-            <SH label="Download Lembur dari Supabase" color="#0369A1"/>
-            <div style={{fontSize:12,color:"#64748B",marginBottom:10}}>Unduh data lembur langsung dari backup cloud Supabase (tidak bergantung pada data perangkat ini). Data akan tersinkron dari semua device.</div>
-            <div style={{display:"flex",gap:10,alignItems:"flex-end",flexWrap:"wrap"}}>
-              <div style={{flex:1,minWidth:160}}>
-                <LF label="Pilih Bulan"><input style={iS} type="month" value={supaLemburYM} onChange={e=>setSupaLemburYM(e.target.value)}/></LF>
-              </div>
-              <Btn onClick={downloadLemburFromSupa} style={{background:supaLemburBusy?"#6366F188":"#0369A1",color:"#fff",whiteSpace:"nowrap"}} disabled={supaLemburBusy}>
-                {supaLemburBusy?"Mengunduh...":"Download dari Supabase"}
-              </Btn>
-            </div>
-            {!supaCfg?.url && <div style={{fontSize:11,color:"#EF4444",marginTop:8}}><IkPeringatan size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Supabase belum dikonfigurasi — atur di tab Arsip → Setelan.</div>}
-          </Card>
-
-          {/* ── Dropbox cloud download ── */}
-          <Card style={{background:"#F5F3FF",border:"1.5px solid #0061FF33",marginBottom:14}}>
-            <SH label="Download Lembur dari Dropbox" color="#0061FF"/>
-            <div style={{fontSize:12,color:"#64748B",marginBottom:10}}>Unduh data lembur langsung dari backup Dropbox. Pilih bulan dan karyawan spesifik atau semua sekaligus.</div>
-            <div style={{display:"flex",gap:10,alignItems:"flex-end",flexWrap:"wrap",marginBottom:10}}>
-              <div style={{flex:1,minWidth:140}}>
-                <LF label="Pilih Bulan"><input style={iS} type="month" value={dbxLemburYM} onChange={e=>setDbxLemburYM(e.target.value)} disabled={dbxLemburBusy}/></LF>
-              </div>
-              <div style={{flex:2,minWidth:180}}>
-                <LF label="Karyawan">
-                  <select style={{...iS,appearance:"none"} as React.CSSProperties} value={dbxLemburPegId} onChange={e=>setDbxLemburPegId(e.target.value)} disabled={dbxLemburBusy}>
-                    <option value="__all__">— Semua Karyawan —</option>
-                    {lemburPegawai.map((p:any)=><option key={p.id} value={p.id}>{p.name}</option>)}
-                  </select>
-                </LF>
-              </div>
-            </div>
-            <Btn full onClick={downloadLemburFromDropbox} disabled={dbxLemburBusy} style={{background:dbxLemburBusy?"#94A3B8":"#0061FF",color:"#fff",border:"none"}}>
-              {dbxLemburBusy?"Mengunduh...":"Download Excel dari Dropbox"}
-            </Btn>
           </Card>
 
           {lemburPegawai.length===0 ? (
