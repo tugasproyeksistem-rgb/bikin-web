@@ -2230,8 +2230,8 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
       for(let c=0;c<13;c++) setC(rt,c,c===0?"Jumlah":c===4?lemburJam(tot.kerja):c===10?lemburJam(tot.ambil):"",true,true,true);
       for(let c=0;c<=10;c++) setC(rt+1,c,c===0?"TABUNGAN LEMBUR":c===4?lemburTabTeks(tabunganMenitPeg(peg)):"",true,false,true,"FFF9C4",12);
       const rs = rt+3;
-      setC(rs,0,"Mengetahui",true); setC(rs+1,0,"Kepala Seksi",true); setC(rs+1,9,"Kepala Sub Seksi",true);
-      setC(rs+5,0,"( ........................ )"); setC(rs+5,9,"( ........................ )");
+      setC(rs,0,"Mengetahui",true); setC(rs+1,0,"Kepala Ruang",true); setC(rs+1,9,"Kepala Bidang",true);
+      const ketRuangX = String(((lemburData[selPeg+"_"+ym]||{}).kepRuang)||""); const ketBidangX = String(((lemburData[selPeg+"_"+ym]||{}).kepBidang)||""); setC(rs+5,0,ketRuangX?"( "+ketRuangX+" )":"( ........................ )"); setC(rs+5,9,ketBidangX?"( "+ketBidangX+" )":"( ........................ )");
       const mg: any[] = [merge(0,7,0,12),merge(4,7,4,9),merge(4,10,4,11),merge(4,12,5,12)]; mg.push(merge(rt+1,0,rt+1,3)); mg.push(merge(rt+1,4,rt+1,10));
       for(let c=0;c<7;c++) mg.push(merge(4,c,5,c));
       ws["!merges"] = mg;
@@ -2586,7 +2586,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
               <div className="kb-tambah-lembur" style={{marginBottom:14}}>
                 <Btn full onClick={()=>{stopActiveSelfieStream();setIsLoadingSelfie(false);setShowManualKeluar(false);setEditRow(null);setQuickLemburMode(false);setRowForm({jenisEntri:"",tanggalAwal:"",tanggalAkhir:"",jamMasuk:"",jamKeluar:"",jumlahJamAmbil:"",keperluanLembur:"",keterangan:"",ttd:""});}} style={{marginBottom:8,padding:"14px",fontSize:15,fontWeight:800}}><IkTambah size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Tambah Baris Lembur</Btn>
                 <div style={{display:"flex",gap:8}}>
-                  <PreviewLembur peg={peg} fmtTgl={fDMY} tabungan={tabunganMenitPeg(peg)} jadwal={jadwalPrw} onDownload={downloadExcel} bulan={Object.keys(lemburData).filter((k:string)=>k.startsWith(selPeg+"_")).map((k:string)=>k.slice(selPeg.length+1)).sort().map((ym:string)=>({ym,label:ymLabel(ym),daftar:((lemburData[selPeg+"_"+ym]||{}).entries)||[]})).filter((b:any)=>b.daftar.length>0)}/>
+                  <PreviewLembur peg={peg} fmtTgl={fDMY} tabungan={tabunganMenitPeg(peg)} jadwal={jadwalPrw} onDownload={downloadExcel} bulan={Object.keys(lemburData).filter((k:string)=>k.startsWith(selPeg+"_")).map((k:string)=>k.slice(selPeg.length+1)).sort().map((ym:string)=>({ym,label:ymLabel(ym),kepRuang:String(((lemburData[selPeg+"_"+ym]||{}).kepRuang)||""),kepBidang:String(((lemburData[selPeg+"_"+ym]||{}).kepBidang)||""),daftar:((lemburData[selPeg+"_"+ym]||{}).entries)||[]})).filter((b:any)=>b.daftar.length>0)}/>
                   <input ref={fileRef} type="file" accept=".xlsx,.xls" style={{display:"none"}} onChange={e=>{const f=e.target.files?.[0];if(f)handleImportJadwal(f);e.target.value="";}}/>
                   
                 </div>
@@ -3221,7 +3221,7 @@ function lemburTabTeks(m: number | null): string {
 }
 const LEMBUR_TH: React.CSSProperties = { padding: "5px 6px", border: "1px solid #94A3B8", background: "#E0F2F1", fontSize: 11, fontWeight: 700, color: "#16685F", textAlign: "center", whiteSpace: "nowrap" };
 const LEMBUR_TD: React.CSSProperties = { padding: "4px 6px", border: "1px solid #CBD5E1", fontSize: 11, textAlign: "center" };
-function PreviewLembur(props: { peg: any; bulan: { ym: string; label: string; daftar: any[] }[]; onDownload: (ym?: string) => void; fmtTgl: (s: any) => any; tabungan?: number | null; jadwal?: any[] }) {
+function PreviewLembur(props: { peg: any; bulan: { ym: string; label: string; daftar: any[]; kepRuang?: string; kepBidang?: string }[]; onDownload: (ym?: string) => void; fmtTgl: (s: any) => any; tabungan?: number | null; jadwal?: any[] }) {
   const [buka, setBuka] = useState(false);
   const { peg, bulan, onDownload, fmtTgl, tabungan, jadwal } = props;
   const [ymPil, setYmPil] = useState<string>("");
@@ -3311,6 +3311,24 @@ function PreviewLembur(props: { peg: any; bulan: { ym: string; label: string; da
                         </tr>
                         <tr>
                           <td colSpan={13} style={{ ...LEMBUR_TD, textAlign: "left", background: "#FFF9C4", fontSize: 14, fontWeight: 800, color: "#16685F", padding: "8px 10px" }}>TABUNGAN LEMBUR : {lemburTabTeks(tabungan === undefined ? null : tabungan)}</td>
+                        </tr>
+                        <tr>
+                          <td colSpan={13} style={{ border: "none", padding: "18px 8px 8px", background: "#fff" }}>
+                            <div style={{ display: "flex", justifyContent: "space-around", gap: 20, textAlign: "center", fontSize: 12, color: "#0f172a" }}>
+                              <div style={{ flex: 1 }}>
+                                <div style={{ fontWeight: 700 }}>Mengetahui,</div>
+                                <div>Kepala Ruang</div>
+                                <div style={{ height: 56 }} />
+                                <div style={{ fontWeight: 800, textDecoration: "underline" }}>{b.kepRuang || "(........................)"}</div>
+                              </div>
+                              <div style={{ flex: 1 }}>
+                                <div style={{ fontWeight: 700 }}>Mengetahui,</div>
+                                <div>Kepala Bidang</div>
+                                <div style={{ height: 56 }} />
+                                <div style={{ fontWeight: 800, textDecoration: "underline" }}>{b.kepBidang || "(........................)"}</div>
+                              </div>
+                            </div>
+                          </td>
                         </tr>
                       </tbody>
                     </table>
