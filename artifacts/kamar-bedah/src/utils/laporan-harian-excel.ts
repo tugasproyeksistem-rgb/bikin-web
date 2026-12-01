@@ -2,6 +2,7 @@
 import ExcelJS from "exceljs";
 import { ALAT_BUTIR, SHIFT_LABEL, fmtTgl, tanggalPanjang, rencanaHariPenuh, urutLaporanTurun, judulKandidat, KOSONG_OPERASI } from "./laporan-harian";
 import type { LaporanHarian } from "./laporan-harian";
+import type { ParafExcel } from "./paraf-ttd";
 
 const NAMA = "Times New Roman";
 const W = [14, 9, 24, 24, 24, 10, 14, 30, 20, 26];
@@ -89,7 +90,7 @@ function tabel(ws: ExcelJS.Worksheet, head: string[], rows: unknown[][], minimal
   }
 }
 
-export interface InfoExcel { cytoIds?: Set<string>; perawatMap?: Record<string, string[]>; }
+export interface InfoExcel { cytoIds?: Set<string>; perawatMap?: Record<string, string[]>; parafUntuk?: (nama: string) => ParafExcel | null; }
 
 /* Tandai baris cyto: teks "OPERASI CYTO" huruf besar, tebal, merah di kolom yang diberikan. */
 function tandaiCyto(ws: ExcelJS.Worksheet, barisAwal: number, flags: boolean[], kolom: number): void {
@@ -159,9 +160,9 @@ function tambahSheet(wb: ExcelJS.Workbook, l: LaporanHarian, nama: string, info?
   const r1 = ws.addRow([]);
   const r2 = ws.addRow([]);
   const r3 = ws.addRow([]);
-  r2.height = 56;
+  r2.height = 84;
   const blok: [string, string, number, number][] = [
-    ["Petugas Shift Lama", l.lama, 1, 3], ["Petugas Shift Baru", l.baru, 4, 7], ["Mengetahui / Kepala Kamar Bedah", l.kepala, 8, 10],
+    [(({ pagi: "Pagi", siang: "Siang", malam: "Malam" } as any)[l.dari] ? "Katim Shift " + ({ pagi: "Pagi", siang: "Siang", malam: "Malam" } as any)[l.dari] : "Petugas Shift Lama"), l.lama, 1, 3], [(({ pagi: "Pagi", siang: "Siang", malam: "Malam" } as any)[l.ke] ? "Katim Shift " + ({ pagi: "Pagi", siang: "Siang", malam: "Malam" } as any)[l.ke] : "Petugas Shift Baru"), l.baru, 4, 7], ["Mengetahui / Kepala Kamar Bedah", l.kepala, 8, 10],
   ];
   blok.forEach(([jdl, nm, c1, c2]) => {
     [r1, r2, r3].forEach((r) => ws.mergeCells(r.number, c1, r.number, c2));
@@ -171,6 +172,17 @@ function tambahSheet(wb: ExcelJS.Workbook, l: LaporanHarian, nama: string, info?
     c.value = "Nama Jelas: " + (t(nm) || "........................");
     c.font = font(true); c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
     c.border = { top: { style: "thin" } };
+    const p = nm && info && info.parafUntuk ? info.parafUntuk(String(nm)) : null;
+    if (p) {
+      let lebarBlok = 0;
+      for (let k = c1; k <= c2; k++) lebarBlok += W[k - 1] * 7 + 5;
+      const skala = Math.min((lebarBlok * 0.9) / p.w, 74 / p.h);
+      const iw = Math.max(10, Math.round(p.w * skala)), ih = Math.max(10, Math.round(p.h * skala));
+      let sisa = (lebarBlok - iw) / 2, col = c1 - 1;
+      for (let k = c1; k <= c2; k++) { const px = W[k - 1] * 7 + 5; if (sisa < px) { col = k - 1 + sisa / px; break; } sisa -= px; }
+      const idGambar = wb.addImage({ base64: p.base64, extension: p.ext });
+      ws.addImage(idGambar, { tl: { col, row: r2.number - 1 + Math.max(0, (112 - ih) / 2) / 112 }, ext: { width: iw, height: ih } });
+    }
   });
 }
 

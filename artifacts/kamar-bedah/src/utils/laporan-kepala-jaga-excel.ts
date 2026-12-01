@@ -2,9 +2,10 @@
 import ExcelJS from "exceljs";
 import { ALAT_BUTIR, SHIFT_LABEL, fmtTgl, tanggalPanjang, KOSONG_OPERASI } from "./laporan-harian";
 import type { LaporanHarian } from "./laporan-harian";
+import type { ParafExcel } from "./paraf-ttd";
 
 const NAMA = "Times New Roman";
-const W = [12, 9, 24, 26, 22, 22, 34];
+const W = [12, 9, 24, 26, 22, 22, 34, 30];
 const N = W.length;
 const LEBAR_NILAI = W.slice(3).reduce((a, b) => a + b, 0);
 const TIPIS: Partial<ExcelJS.Borders> = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } };
@@ -89,7 +90,12 @@ function tabel(ws: ExcelJS.Worksheet, head: string[], rows: unknown[][], minimal
   }
 }
 
-export interface InfoExcelKJ { cytoIds?: Set<string>; }
+export interface InfoExcelKJ {
+  cytoIds?: Set<string>;
+  /* nama Katim per shift untuk satu laporan, dan paraf yang sudah disiapkan (opsional) */
+  katimUntuk?: (d: any) => Record<string, string>;
+  parafUntuk?: (nama: string) => ParafExcel | null;
+}
 
 /* Tandai baris cyto: teks "OPERASI CYTO" huruf besar, tebal, merah di kolom yang diberikan. */
 function tandaiCyto(ws: ExcelJS.Worksheet, barisAwal: number, flags: boolean[], kolom: number): void {
@@ -106,6 +112,26 @@ function tandaiCyto(ws: ExcelJS.Worksheet, barisAwal: number, flags: boolean[], 
   });
 }
 
+/* Bagi kolom 1..N jadi k blok dengan lebar kira-kira sama (untuk blok tanda tangan). */
+function bagiKolom(k: number): [number, number][] {
+  const total = W.reduce((a, b) => a + b, 0);
+  const hasil: [number, number][] = [];
+  let mulai = 1, kum = 0;
+  for (let b = 1; b <= k; b++) {
+    let akhir = N;
+    if (b < k) {
+      const target = (total * b) / k;
+      akhir = mulai;
+      let cum = kum + W[mulai - 1];
+      while (akhir < N - (k - b) && cum + W[akhir] / 2 <= target) { akhir++; cum += W[akhir - 1]; }
+    }
+    hasil.push([mulai, akhir]);
+    for (let c = mulai; c <= akhir; c++) kum += W[c - 1];
+    mulai = akhir + 1;
+  }
+  return hasil;
+}
+
 function tambahSheet(wb: ExcelJS.Workbook, d: any, nama: string, info?: InfoExcelKJ): void {
   const L: LaporanHarian | null = d.v1 || null;
   const ada = (id: unknown) => !!(info && info.cytoIds && info.cytoIds.has(String(id)));
@@ -116,8 +142,6 @@ function tambahSheet(wb: ExcelJS.Workbook, d: any, nama: string, info?: InfoExce
   judul(ws, "RS Panti Rini");
   ws.addRow([]);
   kv(ws, "Tanggal", tanggalPanjang(d.tanggal));
-  kv(ws, "Shift", d.shiftTeks);
-  kv(ws, "Serah terima", L ? `${SHIFT_LABEL[L.dari]} ke ${SHIFT_LABEL[L.ke]}` : "-");
   kv(ws, "Jumlah operasi", d.jumlah);
   kv(ws, "Operasi darurat / cyto", d.adaCyto ? "Ya" : "Tidak");
   kv(ws, "Total pasien", d.jumlah);
@@ -126,8 +150,8 @@ function tambahSheet(wb: ExcelJS.Workbook, d: any, nama: string, info?: InfoExce
   kv(ws, "Perawat siaga", (d.nurses || []).join(", ") || "-");
   kv(ws, "Pembawa HP", d.pembawaHP || "-");
 
-  const kepala = ["No", "Jam", "Nama Pasien", "Jenis Operasi", "Dokter Operator", "Dokter Anestesi", "Perawat"];
-  const barisOp = (rows: any[]) => rows.map((r: any, i: number) => [String(i + 1), r.jam, r.pasien, r.jenis, r.operator, r.anestesi, (r.perawat || []).join("\n")]);
+  const kepala = ["No", "Jam", "Nama Pasien", "Jenis Operasi", "Dokter Operator", "Dokter Anestesi", "Perawat", "Keterangan"];
+  const barisOp = (rows: any[]) => rows.map((r: any, i: number) => [String(i + 1), r.jam, r.pasien, r.jenis, r.operator, r.anestesi, (r.perawat || []).join("\n"), r.keterangan]);
   bagian(ws, "OPERASI PAGI");
   const awalP = ws.rowCount;
   tabel(ws, kepala, barisOp(d.pagi || []), 3);
@@ -140,6 +164,7 @@ function tambahSheet(wb: ExcelJS.Workbook, d: any, nama: string, info?: InfoExce
   const awalB = ws.rowCount;
   tabel(ws, ["Tanggal", "Jam", "Dokter", "Nama", "Umur", "Jenis Operasi", "Keterangan"],
     (d.besok || []).map((r: any) => [fmtTgl(r.tanggal), r.jam, r.dokter, r.pasien, r.umur, r.jenis, r.keterangan]), 3);
+  if ((d.besok || []).length) { for (let rr = awalB + 1; rr <= ws.rowCount; rr++) { ws.getCell(rr, 8).border = TIPIS; ws.mergeCells(rr, 7, rr, 8); } }
   tandaiCyto(ws, awalB + 2, (d.besok || []).map((r: any) => ada(r.opId)), 7);
 
   bagian(ws, "KONDISI PERALATAN & KAMAR");
@@ -164,18 +189,32 @@ function tambahSheet(wb: ExcelJS.Workbook, d: any, nama: string, info?: InfoExce
   const r1 = ws.addRow([]);
   const r2 = ws.addRow([]);
   const r3 = ws.addRow([]);
-  r2.height = 56;
-  const blok: [string, string, number, number][] = [
-    ["Petugas Shift Lama", L?.lama, 1, 3], ["Petugas Shift Baru", L?.baru, 4, 5], ["Mengetahui / Kepala Kamar Bedah", L?.kepala, 6, 7],
-  ] as any;
-  blok.forEach(([jdl, nm, c1, c2]) => {
+  r2.height = 84;
+  const katim: Record<string, string> = info && info.katimUntuk ? info.katimUntuk(d) : {};
+  const urutK = String(d.shiftTeks || "").indexOf("Malam") >= 0 ? ["pagi", "siang", "malam"] : ["pagi", "siang"];
+  const item: [string, string][] = urutK.map((k) => ["Katim " + (SHIFT_LABEL as any)[k], String(katim[k] || "")] as [string, string]);
+  item.push(["Mengetahui / Kepala Kamar Bedah", String(L?.kepala || "")]);
+  const kolom = bagiKolom(item.length);
+  item.forEach(([jdl, nm], i) => {
+    const [c1, c2] = kolom[i];
     [r1, r2, r3].forEach((r) => ws.mergeCells(r.number, c1, r.number, c2));
     const a = r1.getCell(c1);
-    a.value = jdl; a.font = font(true); a.alignment = { horizontal: "center", vertical: "middle" };
+    a.value = jdl; a.font = font(true); a.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
     const c = r3.getCell(c1);
     c.value = "Nama Jelas: " + (t(nm) || "........................");
     c.font = font(true); c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
     c.border = { top: { style: "thin" } };
+    const p = nm && info && info.parafUntuk ? info.parafUntuk(nm) : null;
+    if (p) {
+      let lebarBlok = 0;
+      for (let k = c1; k <= c2; k++) lebarBlok += W[k - 1] * 7 + 5;
+      const skala = Math.min((lebarBlok * 0.9) / p.w, 74 / p.h);
+      const iw = Math.max(10, Math.round(p.w * skala)), ih = Math.max(10, Math.round(p.h * skala));
+      let sisa = (lebarBlok - iw) / 2, col = c1 - 1;
+      for (let k = c1; k <= c2; k++) { const px = W[k - 1] * 7 + 5; if (sisa < px) { col = k - 1 + sisa / px; break; } sisa -= px; }
+      const idGambar = wb.addImage({ base64: p.base64, extension: p.ext });
+      ws.addImage(idGambar, { tl: { col, row: r2.number - 1 + Math.max(0, (112 - ih) / 2) / 112 }, ext: { width: iw, height: ih } });
+    }
   });
 }
 

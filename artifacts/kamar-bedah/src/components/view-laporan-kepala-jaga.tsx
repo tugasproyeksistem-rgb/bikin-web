@@ -20,6 +20,7 @@ import {
   isoLokal, tanggalPanjang, fmtTgl, susunRencana, susunKandidat, buatPdfDariJpeg,
 } from "../utils/laporan-harian";
 import { buatWorkbookKepalaJaga } from "../utils/laporan-kepala-jaga-excel";
+import { buatPencarianParaf, siapkanParafExcel } from "../utils/paraf-ttd";
 import { ViewLaporanHarian } from "./view-laporan-harian";
 import { FileText as IkonTulis, FileImage as IkonGambar } from "lucide-react";
 
@@ -35,13 +36,12 @@ const daftarDari = (list: any, tunggal: any): string[] =>
 
 const kondTeks = (v: string) => (v === "baik" ? "Baik" : v === "tidak" ? "Tidak baik" : "-");
 
-function buatTeks(d: any, mask: (s: string) => string): string {
+function buatTeks(d: any, mask: (s: string) => string, katim?: Record<string, string>): string {
   const L: LaporanHarian | null = d.v1;
   const x = (v: any) => (L ? String(v || "-") : "-");
   const out: string[] = [];
   out.push("LAPORAN KEPALA JAGA KAMAR BEDAH", "RS Panti Rini", "");
-  out.push(`Tanggal: ${tanggalPanjang(d.tanggal)}`, `Shift: ${d.shiftTeks}`);
-  out.push(`Serah terima: ${L ? `${SHIFT_LABEL[L.dari]} ke ${SHIFT_LABEL[L.ke]}` : "-"}`);
+  out.push("Tanggal: " + tanggalPanjang(d.tanggal));
   out.push(`Jumlah operasi: ${d.jumlah}`, `Operasi darurat / cyto: ${d.adaCyto ? "Ya" : "Tidak"}`, `Total pasien: ${d.jumlah}`, "");
   out.push(`Siaga anestesi: ${(d.anest || []).join(", ") || "-"}`);
   out.push(`Siaga anestesi cyto: ${(d.cyto || []).join(", ") || "-"}`);
@@ -53,6 +53,7 @@ function buatTeks(d: any, mask: (s: string) => string): string {
     rows.forEach((r: any, i: number) => {
       out.push(`${i + 1}. ${r.jam} | ${mask(r.pasien)} | ${r.jenis} | Operator: ${r.operator || "-"} | Anestesi: ${r.anestesi || "-"}`);
       if ((r.perawat || []).length) out.push(`   Perawat: ${r.perawat.join("; ")}`);
+      if (r.keterangan) out.push("   Keterangan: " + r.keterangan);
     });
     out.push("");
   };
@@ -69,11 +70,27 @@ function buatTeks(d: any, mask: (s: string) => string): string {
   out.push(`Alkes persediaan: ${x(L?.alkesPersediaan)}`, `PA: ${x(L?.pa)}`, `Lain-lain: ${x(L?.stokLain)}`, `Catatan: ${x(L?.stokCatatan)}`, "");
   out.push("KEJADIAN / INSIDEN / KENDALA", `Ada kejadian? ${L ? (L.kejadian === "ya" ? "Ya" : "Tidak") : "-"}`);
   out.push(`Uraian: ${L && L.kejadian === "ya" ? L.uraian || "-" : "-"}`, "");
-  out.push(`Petugas Shift Lama: ${x(L?.lama)}`, `Petugas Shift Baru: ${x(L?.baru)}`, `Mengetahui / Kepala Kamar Bedah: ${x(L?.kepala)}`);
+  const urutK = String(d.shiftTeks || "").indexOf("Malam") >= 0 ? ["pagi", "siang", "malam"] : ["pagi", "siang"];
+  urutK.forEach((k) => out.push("Katim " + (SHIFT_LABEL as any)[k] + ": " + String((katim || {})[k] || "-")));
+  out.push("Mengetahui / Kepala Kamar Bedah: " + x(L?.kepala));
   return out.join("\n");
 }
 
-function Lembar2({ d, mask, cytoIds }: { d: any; mask: (s: string) => string; cytoIds?: Set<string> }) {
+/* Nama Katim tiap shift pada satu tanggal, diambil dari Laporan Harian OK tanggal itu (tanpa mengubah data tersimpan).
+   Petugas shift lama = Katim shift asal serah terima. Petugas shift baru = Katim shift tujuan, kecuali serah terima
+   melewati pergantian hari (siang ke pagi, malam ke pagi) karena itu Katim hari berikutnya. */
+function susunKatim(listHarian: LaporanHarian[], tgl: string, v1: any): Record<string, string> {
+  const urut = ["pagi", "siang", "malam"];
+  const hasil: Record<string, string> = {};
+  const hariIni: any[] = (listHarian || []).filter((l: any) => l && l.tanggal === tgl);
+  const semua: any[] = v1 ? hariIni.concat([v1]) : hariIni;
+  const isi = (k: any, v: any) => { const s = String(v || "").trim(); if (k && s && !hasil[String(k)]) hasil[String(k)] = s; };
+  semua.forEach((l: any) => isi(l.dari, l.lama));
+  semua.forEach((l: any) => { if (urut.indexOf(String(l.ke)) > urut.indexOf(String(l.dari))) isi(l.ke, l.baru); });
+  return hasil;
+}
+
+function Lembar2({ d, mask, cytoIds, katim, parafDari }: { d: any; mask: (s: string) => string; cytoIds?: Set<string>; katim?: Record<string, string>; parafDari?: (nama: string) => string }) {
   const L: LaporanHarian | null = d.v1;
   const th: CSSProperties = { border: "1px solid #111", padding: "4px 5px", fontSize: 11, fontWeight: 700, textAlign: "center", background: "#EEF2F7" };
   const td: CSSProperties = { border: "1px solid #111", padding: "4px 5px", fontSize: 11, verticalAlign: "top", height: 20 };
@@ -105,9 +122,9 @@ function Lembar2({ d, mask, cytoIds }: { d: any; mask: (s: string) => string; cy
     ? <div>{teks && <div>{teks}</div>}<div style={merah}>OPERASI CYTO</div></div>
     : teks;
   const barisOp = (rows: any[]): ReactNode[][] =>
-    rows.map((r: any, i: number) => [String(i + 1), r.jam, pasienCyto(r.opId, mask(r.pasien)), r.jenis, r.operator, r.anestesi, perawatSel(r.perawat)]);
-  const kepalaTabel = ["No", "Jam", "Nama Pasien", "Jenis Operasi", "Dokter Operator", "Dokter Anestesi", "Perawat"];
-  const kepalaLebar = ["5%", "8%", "17%", "20%", "14%", "14%", "22%"];
+    rows.map((r: any, i: number) => [String(i + 1), r.jam, pasienCyto(r.opId, mask(r.pasien)), r.jenis, r.operator, r.anestesi, perawatSel(r.perawat), r.keterangan || ""]);
+  const kepalaTabel = ["No", "Jam", "Nama Pasien", "Jenis Operasi", "Dokter Operator", "Dokter Anestesi", "Perawat", "Keterangan"];
+  const kepalaLebar = ["4%", "7%", "14%", "17%", "13%", "12%", "18%", "15%"];
   return (
     <div className="kb-lembar" style={{ width: 794, boxSizing: "border-box", padding: 28, background: "#fff", color: "#111", fontFamily: "'Times New Roman',Times,serif" }}>
       <style>{".kb-lembar table,.kb-lembar th,.kb-lembar td{font-size:15px !important;font-family:Times New Roman,Times,serif !important}"}</style>
@@ -116,8 +133,6 @@ function Lembar2({ d, mask, cytoIds }: { d: any; mask: (s: string) => string; cy
       <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
         <table style={{ flex: 1, minWidth: 0, borderCollapse: "collapse" }}><tbody>
           {baris("Tanggal", tanggalPanjang(d.tanggal), "38%")}
-          {baris("Shift", d.shiftTeks, "38%")}
-          {baris("Serah terima", L ? `${SHIFT_LABEL[L.dari]} ke ${SHIFT_LABEL[L.ke]}` : "-", "38%")}
           {baris("Jumlah operasi", String(d.jumlah), "38%")}
           {baris("Operasi darurat / cyto", d.adaCyto ? "Ya" : "Tidak", "38%")}
           {baris("Total pasien", String(d.jumlah), "38%")}
@@ -164,19 +179,27 @@ function Lembar2({ d, mask, cytoIds }: { d: any; mask: (s: string) => string; cy
         {baris("Jika ada, jelaskan", L && L.kejadian === "ya" ? L.uraian : "-")}
       </tbody></table>
       <div style={{ display: "flex", gap: 10, marginTop: 22, fontSize: 15, textAlign: "center" }}>
-        {[["Petugas Shift Lama", L?.lama], ["Petugas Shift Baru", L?.baru], ["Mengetahui / Kepala Kamar Bedah", L?.kepala]].map(([a, b]) => (
-          <div key={String(a)} style={{ flex: 1 }}>
-            <div style={{ fontWeight: 700 }}>{a}</div>
-            <div style={{ height: 52 }} />
-            <div style={{ borderTop: "1px solid #111", paddingTop: 3 }}>Nama Jelas: <b>{b || "........................"}</b></div>
-          </div>
-        ))}
+        {[
+          ...(String(d.shiftTeks || "").indexOf("Malam") >= 0 ? ["pagi", "siang", "malam"] : ["pagi", "siang"]).map((k: string) => ({ judul: "Katim " + (SHIFT_LABEL as any)[k], nama: String((katim || {})[k] || "") })),
+          { judul: "Mengetahui / Kepala Kamar Bedah", nama: String(L?.kepala || "") },
+        ].map((it: { judul: string; nama: string }) => {
+          const paraf = parafDari && it.nama ? parafDari(it.nama) : "";
+          return (
+            <div key={it.judul} style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontWeight: 700 }}>{it.judul}</div>
+              <div style={{ height: 78, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                {paraf ? <img src={paraf} alt="paraf" style={{ maxHeight: 74, maxWidth: "92%", objectFit: "contain" }} /> : null}
+              </div>
+              <div style={{ borderTop: "1px solid #111", paddingTop: 3 }}>Nama Jelas: <b>{it.nama || "........................"}</b></div>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-export function ViewLaporanKepalaJaga({ ops, roster, staff, showToast, role, privacyMode, dbxCfg }: any) {
+export function ViewLaporanKepalaJaga({ ops, roster, staff, lemburPegawai, showToast, role, privacyMode, dbxCfg }: any) {
   const [tanggal, setTanggal] = useState<string>(() => isoLokal(new Date()));
   const [malamAktif, setMalamAktif] = useState(false);
   const [harian, setHarian] = useState<LaporanHarian[]>([]);
@@ -258,6 +281,20 @@ export function ViewLaporanKepalaJaga({ ops, roster, staff, showToast, role, pri
     v1,
   };
   const tampil: any = lihat || live;
+  const katim = susunKatim(harian, String(tampil.tanggal), tampil.v1);
+  const cariParaf = buatPencarianParaf(lemburPegawai);
+  /* Susun workbook Excel Kepala Jaga: nama Katim dari Laporan Harian OK dan foto paraf dari Data Pegawai. */
+  const bangunWbKJ = async (list: any[]) => {
+    const katimUntuk = (d: any) => susunKatim(harian, String(d.tanggal), d.v1);
+    const nama: string[] = [];
+    list.forEach((d: any) => {
+      const kt = katimUntuk(d);
+      Object.keys(kt).forEach((x) => nama.push(kt[x]));
+      if (d.v1 && d.v1.kepala) nama.push(String(d.v1.kepala));
+    });
+    const cari = await siapkanParafExcel(nama, cariParaf);
+    return buatWorkbookKepalaJaga(list, { cytoIds, katimUntuk, parafUntuk: cari });
+  };
 
   const ubahTanggal = (v: string) => { if (v) { setLihat(null); setTanggal(v); } };
 
@@ -277,7 +314,7 @@ export function ViewLaporanKepalaJaga({ ops, roster, staff, showToast, role, pri
       setDaftar((x) => [snap, ...x.filter((r) => r.id !== snap.id)]);
       try {
         const folder = (dbxCfg?.path || "/kamarbedah/").replace(/[^/]+$/, "");
-        const buf = await buatWorkbookKepalaJaga([snap], { cytoIds }).xlsx.writeBuffer();
+        const buf = await (await bangunWbKJ([snap])).xlsx.writeBuffer();
         const d = await dropboxUploadBytes(`${folder}LaporanKepalaJaga_${snap.tanggal}.xlsx`, buf as unknown as ArrayBuffer);
         if (!d?.ok) showToast("Excel ke Dropbox gagal: " + (d?.msg || "error"), C.w);
       } catch { showToast("Excel ke Dropbox gagal", C.w); }
@@ -358,7 +395,7 @@ export function ViewLaporanKepalaJaga({ ops, roster, staff, showToast, role, pri
     setBusy(false);
   };
   const salinTeks = async () => {
-    try { await navigator.clipboard.writeText(buatTeks(tampil, mask)); showToast("Teks laporan disalin", C.s); }
+    try { await navigator.clipboard.writeText(buatTeks(tampil, mask, katim)); showToast("Teks laporan disalin", C.s); }
     catch { showToast("Gagal menyalin teks", C.w); }
   };
   const labelStaf = (s: any): string => (s.type === "surgeon" ? "Dokter bedah" : s.type === "anesthesiologist" ? "Dokter anestesi" : "Perawat");
@@ -370,7 +407,7 @@ export function ViewLaporanKepalaJaga({ ops, roster, staff, showToast, role, pri
   };
   const kirimWa = (s: any) => {
     const ph = normalizePhone62(String(s.phone));
-    window.open("https://wa.me/" + ph + "?text=" + encodeURIComponent(buatTeks(tampil, mask)), "_blank");
+    window.open("https://wa.me/" + ph + "?text=" + encodeURIComponent(buatTeks(tampil, mask, katim)), "_blank");
     setWaTerkirim((x) => (x.includes(String(s.id)) ? x : [...x, String(s.id)]));
   };
   const buatFile = async (fmt: string): Promise<{ blob: Blob; nama: string }> => {
@@ -380,7 +417,7 @@ export function ViewLaporanKepalaJaga({ ops, roster, staff, showToast, role, pri
       return { blob: elementToWordBlob(el), nama: namaFile("doc") };
     }
     if (fmt === "excel") {
-      const buf = await buatWorkbookKepalaJaga([tampil], { cytoIds }).xlsx.writeBuffer();
+      const buf = await (await bangunWbKJ([tampil])).xlsx.writeBuffer();
       return { blob: new Blob([buf as unknown as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), nama: namaFile("xlsx") };
     }
     const cv = await ambilCanvas(fmt === "jpg" ? 3 : 2);
@@ -451,7 +488,7 @@ export function ViewLaporanKepalaJaga({ ops, roster, staff, showToast, role, pri
     setBusy(false);
   };
   const kirimWaBebas = () => {
-    window.open("https://wa.me/?text=" + encodeURIComponent(buatTeks(tampil, mask)), "_blank");
+    window.open("https://wa.me/?text=" + encodeURIComponent(buatTeks(tampil, mask, katim)), "_blank");
   };
   const unduhWord = () => {
     const el = lembarRef.current;
@@ -460,7 +497,7 @@ export function ViewLaporanKepalaJaga({ ops, roster, staff, showToast, role, pri
     showToast("Word diunduh", C.s);
   };
   const unduhExcel = () => {
-    buatWorkbookKepalaJaga([tampil], { cytoIds }).xlsx.writeBuffer().then((buf) => {
+    bangunWbKJ([tampil]).then((wb) => wb.xlsx.writeBuffer()).then((buf) => {
       const url = URL.createObjectURL(new Blob([buf as unknown as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
       const a = document.createElement("a");
       a.href = url; a.download = namaFile("xlsx"); a.click();
@@ -473,7 +510,7 @@ export function ViewLaporanKepalaJaga({ ops, roster, staff, showToast, role, pri
   aksiRef.current = { unduhPdf, unduhWord };
   const itemRiwayat = daftar.map((l: any) => ({ id: String(l.id), tanggal: String(l.tanggal), ket: l.jumlah + " operasi", data: l }));
   const unduhXlsxKJ = (list: any[], nama: string) => {
-    buatWorkbookKepalaJaga(list, { cytoIds }).xlsx.writeBuffer()
+    bangunWbKJ(list).then((wb) => wb.xlsx.writeBuffer())
       .then((buf) => { unduhBlob(new Blob([buf as unknown as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), nama); showToast("Excel diunduh", C.s); })
       .catch((e) => showToast("Gagal membuat Excel: " + ((e as any)?.message || "error"), C.d));
   };
@@ -553,7 +590,7 @@ export function ViewLaporanKepalaJaga({ ops, roster, staff, showToast, role, pri
       </Card>
 
       <div style={{ overflowX: "auto", marginTop: 12, background: "#E5E7EB", padding: 8, borderRadius: 10 }}>
-        <div ref={lembarRef} style={{ width: 794 }}><Lembar2 d={tampil} mask={mask} cytoIds={cytoIds} /></div>
+        <div ref={lembarRef} style={{ width: 794 }}><Lembar2 d={tampil} mask={mask} cytoIds={cytoIds} katim={katim} parafDari={cariParaf} /></div>
       </div>
 
       </div>

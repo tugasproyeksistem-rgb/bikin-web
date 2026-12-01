@@ -23,6 +23,7 @@ import {
 } from "../utils/laporan-harian";
 
 import { buatWorkbookLaporanLengkap } from "../utils/laporan-harian-excel";
+import { buatPencarianParaf, siapkanParafExcel } from "../utils/paraf-ttd";
 import { RiwayatBulanan } from "./riwayat-bulanan";
 import { downloadElementAsWord } from "../utils/word-export";
 import { dropboxUploadBytes } from "../services/dropbox";
@@ -108,7 +109,7 @@ function Pilih({ value, onChange, opsi }: { value: string; onChange: (v: string)
 }
 
 /* ── Lembar preview bergaya formulir kertas (juga dipakai untuk PDF/JPG) ── */
-function Lembar({ l, mask, cytoIds, perawatMap }: { l: LaporanHarian; mask: (s: string) => string; cytoIds?: Set<string>; perawatMap?: Record<string, string[]> }) {
+function Lembar({ l, mask, cytoIds, perawatMap, parafDari }: { l: LaporanHarian; mask: (s: string) => string; cytoIds?: Set<string>; perawatMap?: Record<string, string[]>; parafDari?: (nama: string) => string }) {
   const th: React.CSSProperties = { border: "1px solid #111", padding: "4px 5px", fontSize: 11, fontWeight: 700, textAlign: "center", background: "#EEF2F7" };
   const td: React.CSSProperties = { border: "1px solid #111", padding: "4px 5px", fontSize: 11, verticalAlign: "top", height: 20 };
   const judul = (t: string) => <div style={{ fontWeight: 800, fontSize: 13, margin: "14px 0 5px" }}>{t}</div>;
@@ -181,10 +182,10 @@ function Lembar({ l, mask, cytoIds, perawatMap }: { l: LaporanHarian; mask: (s: 
         {baris("Jika ada, jelaskan", l.kejadian === "ya" ? l.uraian : "-")}
       </tbody></table>
       <div style={{ display: "flex", gap: 10, marginTop: 22, fontSize: 14, textAlign: "center" }}>
-        {[["Petugas Shift Lama", l.lama], ["Petugas Shift Baru", l.baru], ["Mengetahui / Kepala Kamar Bedah", l.kepala]].map(([a, b]) => (
+        {[[(l.dari && SHIFT_LABEL[l.dari] ? "Katim " + SHIFT_LABEL[l.dari] : "Petugas Shift Lama"), l.lama], [(l.ke && SHIFT_LABEL[l.ke] ? "Katim " + SHIFT_LABEL[l.ke] : "Petugas Shift Baru"), l.baru], ["Mengetahui / Kepala Kamar Bedah", l.kepala]].map(([a, b]) => (
           <div key={a} style={{ flex: 1 }}>
             <div style={{ fontWeight: 700 }}>{a}</div>
-            <div style={{ height: 52 }} />
+            <div style={{ height: 78, display: "flex", alignItems: "center", justifyContent: "center" }}>{parafDari && b && parafDari(String(b)) ? <img src={parafDari(String(b))} alt="paraf" style={{ maxHeight: 74, maxWidth: "92%", objectFit: "contain" }} /> : null}</div>
             <div style={{ borderTop: "1px solid #111", paddingTop: 3 }}>Nama Jelas: <b>{b || "........................"}</b></div>
           </div>
         ))}
@@ -193,7 +194,7 @@ function Lembar({ l, mask, cytoIds, perawatMap }: { l: LaporanHarian; mask: (s: 
   );
 }
 
-export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, upsertOneToSupa, deleteFromSupa, dbxCfg }: any) {
+export function ViewLaporanHarian({ ops, staff, lemburPegawai, showToast, role, privacyMode, upsertOneToSupa, deleteFromSupa, dbxCfg }: any) {
   const [malamAktif, setMalamAktif] = useState(false);
   const [now, setNow] = useState<Date>(() => new Date());
   const [laporanList, setLaporanList] = useState<LaporanHarian[]>([]);
@@ -256,6 +257,14 @@ export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, up
   /* ── turunan dari form & data operasi ── */
   const dariEff: ShiftKey = (form.dari || form.shift) as ShiftKey;
   const keEff: ShiftKey = (form.ke || shiftBerikut(form.shift, malamAktif)) as ShiftKey;
+  const cariParaf = buatPencarianParaf(lemburPegawai);
+  /* Susun workbook Excel Laporan Harian OK; foto paraf Katim dan Kepala Kamar Bedah diambil dari Data Pegawai. */
+  const bangunWbLH = async (list: any[]) => {
+    const nama: string[] = [];
+    list.forEach((l: any) => { [l.lama, l.baru, l.kepala].forEach((n: any) => { if (n) nama.push(String(n)); }); });
+    const cari = await siapkanParafExcel(nama, cariParaf);
+    return buatWorkbookLaporanLengkap(list, { cytoIds, perawatMap, parafUntuk: cari });
+  };
   const tglRencana = tanggalTujuan(form.tanggal, dariEff, keEff);
 
   const jadwalAuto = useMemo(() => susunJadwal(ops, form.tanggal, form.shift, malamAktif), [ops, form.tanggal, form.shift, malamAktif]);
@@ -326,7 +335,7 @@ export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, up
     try {
       const folder = (dbxCfg?.path || "/kamarbedah/").replace(/[^/]+$/, "");
       const tgl = l.tanggal;
-      const buf = await buatWorkbookLaporanLengkap(filterLaporan(semua, "tanggal", tgl), { cytoIds, perawatMap }).xlsx.writeBuffer();
+      const buf = await (await bangunWbLH(filterLaporan(semua, "tanggal", tgl))).xlsx.writeBuffer();
       const d = await dropboxUploadBytes(`${folder}LaporanHarian_${tgl}.xlsx`, buf as unknown as ArrayBuffer);
       if (!d?.ok) showToast("Excel ke Dropbox gagal: " + (d?.msg || "error"), C.w);
     } catch { showToast("Excel ke Dropbox gagal", C.w); }
@@ -409,7 +418,7 @@ export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, up
     const nilai = dlMode === "tanggal" ? dlTgl : dlMode === "bulan" ? dlBln : dlThn;
     const list = filterLaporan(laporanList, dlMode, nilai);
     if (!list.length) { showToast("Tidak ada laporan harian untuk " + nilai, C.w); return; }
-    buatWorkbookLaporanLengkap(list, { cytoIds, perawatMap }).xlsx.writeBuffer().then((buf) => {
+    bangunWbLH(list).then((wb) => wb.xlsx.writeBuffer()).then((buf) => {
       const url = URL.createObjectURL(new Blob([buf as unknown as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
       const a = document.createElement("a");
       a.href = url; a.download = `LaporanHarianOK_${nilai}.xlsx`; a.click();
@@ -441,7 +450,7 @@ export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, up
   aksiRef.current = { unduhPdf, unduhWord };
   const itemRiwayat = laporanList.map((l) => ({ id: String(l.id), tanggal: String(l.tanggal), label: SHIFT_LABEL[l.shift], ket: l.jumlahOperasi + " operasi", urut: ["pagi", "siang", "malam"].indexOf(l.shift), data: l }));
   const unduhXlsxLH = (list: LaporanHarian[], nama: string) => {
-    buatWorkbookLaporanLengkap(list, { cytoIds, perawatMap }).xlsx.writeBuffer().then((buf) => {
+    bangunWbLH(list).then((wb) => wb.xlsx.writeBuffer()).then((buf) => {
       const url = URL.createObjectURL(new Blob([buf as unknown as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
       const a = document.createElement("a");
       a.href = url; a.download = nama; a.click();
@@ -489,7 +498,7 @@ export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, up
           </div>
         </Card>
         <div style={{ overflowX: "auto", marginTop: 12, background: "#E5E7EB", padding: 8, borderRadius: 10 }}>
-          <div ref={lembarRef} style={{ width: 794 }}><Lembar cytoIds={cytoIds} perawatMap={perawatMap} l={pratinjau} mask={mask} /></div>
+          <div ref={lembarRef} style={{ width: 794 }}><Lembar cytoIds={cytoIds} perawatMap={perawatMap} l={pratinjau} mask={mask} parafDari={cariParaf} /></div>
         </div>
       </div>
     );

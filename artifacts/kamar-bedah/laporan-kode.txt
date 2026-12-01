@@ -1,0 +1,1704 @@
+##### src/components/view-laporan-harian.tsx
+import { Check as IkCek, AlertTriangle as IkPeringatan, Save as IkSimpan, Printer as IkPrinter, ClipboardCopy as IkSalin, Pencil as IkEdit, X as IkX, Eye as IkMata } from "lucide-react"; /* patch95 */
+/* src/components/view-laporan-harian.tsx
+   Tab "Laporan Harian OK" — laporan serah terima antar shift. Data jadwal
+   diambil dari daftar operasi (ops), isian lain manual. Preview bergaya
+   formulir kertas, bisa diunduh PDF/JPG. Disimpan ke Supabase
+   (kb_laporan_harian), Excel bulanan ke Dropbox, dan log audit ke Turso
+   (tanpa nama pasien). Aturan shift ada di utils/laporan-harian.ts. */
+
+import { useState, useEffect, useMemo, useRef } from "react";
+import * as XLSX from "xlsx";
+import html2canvas from "html2canvas";
+import { C, iS } from "../constants";
+import { maskName } from "../utils";
+import { SUPA_CLIENT, AmbilLogMedis } from "../services/supabase";
+import { dropboxUploadExcel } from "../services/dropbox";
+import { Card, SH, LF, Btn, Toggle } from "./primitives";
+import type { ShiftKey, LaporanHarian, JadwalRow, RencanaRow, KandidatRow } from "../utils/laporan-harian";
+import { FormBertahap } from "./langkah-bertahap";
+import {
+  SHIFT_URUT, SHIFT_LABEL, STOK_OPSI, STATUS_OPSI, ALAT_BUTIR,
+  pad2, isoLokal, tanggalPanjang, fmtTgl, namaHari, shiftDariJam, shiftBerikut, tanggalTujuan,
+  susunJadwal, susunRencana, susunKandidat, susunKandidatLusa, pakaiKandidatLusa, tglLusa, judulKandidat, KOSONG_OPERASI, rencanaHariPenuh, susunRencanaHariPenuh, buatTeksLaporan, buatPdfDariJpeg, filterLaporan, urutLaporanTurun,
+} from "../utils/laporan-harian";
+
+import { buatWorkbookLaporanLengkap } from "../utils/laporan-harian-excel";
+import { RiwayatBulanan } from "./riwayat-bulanan";
+import { downloadElementAsWord } from "../utils/word-export";
+import { dropboxUploadBytes } from "../services/dropbox";
+
+const DRAFT_KEY = "kb_laporan_harian_draft_v1";
+
+interface FormState {
+  tanggal: string; shift: ShiftKey; dari: ShiftKey | ""; ke: ShiftKey | "";
+  jumlahManual: string; totalManual: string; cyto: "" | "ya" | "tidak";
+  ov: Record<string, any>;
+  alat: Record<string, string>; alatLain: string; alatCatatan: string;
+  instrumen: string; implan: string; alkesDipakai: string; alkesPersediaan: string; pa: string; stokLain: string; stokCatatan: string;
+  kejadian: "" | "ya" | "tidak"; uraian: string;
+  lama: string; baru: string; kepala: string;
+}
+function formAwal(tanggal: string, shift: ShiftKey): FormState {
+  return { tanggal, shift, dari: "", ke: "", jumlahManual: "", totalManual: "", cyto: "", ov: {}, alat: {}, alatLain: "", alatCatatan: "",
+    instrumen: "", implan: "", alkesDipakai: "", alkesPersediaan: "", pa: "", stokLain: "", stokCatatan: "", kejadian: "", uraian: "", lama: "", baru: "", kepala: "" };
+}
+
+/* Dropdown nama petugas: bisa disaring sambil mengetik, ketikan manual tetap boleh */
+function PilihNama({ value, onChange, daftar, placeholder }: { value: string; onChange: (v: string) => void; daftar: string[]; placeholder?: string }) {
+  const [buka, setBuka] = useState(false);
+  const [aktif, setAktif] = useState(-1);
+  const wrap = useRef<HTMLDivElement>(null);
+  const cocok = daftar.includes(value);
+  const q = cocok ? "" : value.trim().toLowerCase();
+  const hasil = daftar.filter((n) => !q || n.toLowerCase().includes(q));
+  const tampil = buka && hasil.length > 0;
+  useEffect(() => {
+    const tutup = (e: Event) => { if (wrap.current && !wrap.current.contains(e.target as Node)) setBuka(false); };
+    document.addEventListener("mousedown", tutup);
+    document.addEventListener("touchstart", tutup);
+    return () => { document.removeEventListener("mousedown", tutup); document.removeEventListener("touchstart", tutup); };
+  }, []);
+  const pilih = (n: string) => { onChange(n); setBuka(false); setAktif(-1); };
+  const onKey = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); setBuka(true); setAktif((a) => Math.min(a + 1, hasil.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setAktif((a) => Math.max(a - 1, 0)); }
+    else if (e.key === "Enter" && tampil && aktif >= 0 && hasil[aktif]) { e.preventDefault(); pilih(hasil[aktif]); }
+    else if (e.key === "Escape") setBuka(false);
+  };
+  return (
+    <div ref={wrap} style={{ position: "relative" }}>
+      <input style={{ ...iS, paddingRight: 38 }} value={value} placeholder={placeholder} autoComplete="off"
+        onFocus={() => setBuka(true)} onKeyDown={onKey}
+        onChange={(e) => { onChange(e.target.value); setBuka(true); setAktif(-1); }} />
+      <button type="button" tabIndex={-1} aria-label="Buka daftar nama" onClick={() => setBuka((b) => !b)}
+        style={{ position: "absolute", right: 4, top: 4, bottom: 4, width: 32, border: "none", background: "transparent", cursor: "pointer", color: C.tL, fontSize: 12, transition: "transform .2s ease", transform: tampil ? "rotate(180deg)" : "rotate(0deg)" }}>▼</button>
+      <div style={{
+        position: "absolute", left: 0, right: 0, top: "calc(100% + 6px)", zIndex: 40, background: "#fff", border: "1px solid " + C.b,
+        borderRadius: 12, boxShadow: "0 10px 28px rgba(15,23,42,.16)", maxHeight: 224, overflowY: "auto", WebkitOverflowScrolling: "touch",
+        opacity: tampil ? 1 : 0, transform: tampil ? "translateY(0)" : "translateY(-6px)", visibility: tampil ? "visible" : "hidden",
+        pointerEvents: tampil ? "auto" : "none", transition: "opacity .16s ease, transform .16s ease, visibility .16s",
+      }}>
+        {hasil.map((n, i) => (
+          <div key={n} onMouseDown={(e) => e.preventDefault()} onClick={() => pilih(n)} onMouseEnter={() => setAktif(i)}
+            style={{ padding: "11px 14px", fontSize: 14, cursor: "pointer", display: "flex", justifyContent: "space-between", alignItems: "center",
+              background: aktif === i ? "#EEF2F7" : "#fff", fontWeight: n === value ? 700 : 500, color: C.t, borderBottom: i < hasil.length - 1 ? "1px solid #F1F5F9" : "none" }}>
+            <span>{n}</span>{n === value && <span style={{ color: C.s }}><IkCek size={14} strokeWidth={2.8}/></span>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Pilih({ value, onChange, opsi }: { value: string; onChange: (v: string) => void; opsi: { v: string; l: string; c?: string; off?: boolean }[] }) {
+  return (
+    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      {opsi.map((o) => {
+        const on = value === o.v; const warna = o.c || C.p;
+        return (
+          <button key={o.v} type="button" disabled={o.off} onClick={() => onChange(o.v)}
+            style={{ flex: 1, minWidth: 74, padding: "8px 10px", borderRadius: 10, border: `1.5px solid ${on ? warna : C.b}`, background: on ? warna : "#FAFBFD",
+              color: on ? "#fff" : (o.off ? C.tL : C.t), fontSize: 13, fontWeight: 700, cursor: o.off ? "not-allowed" : "pointer", opacity: o.off ? 0.5 : 1, fontFamily: "inherit" }}>
+            {o.l}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ── Lembar preview bergaya formulir kertas (juga dipakai untuk PDF/JPG) ── */
+function Lembar({ l, mask, cytoIds, perawatMap }: { l: LaporanHarian; mask: (s: string) => string; cytoIds?: Set<string>; perawatMap?: Record<string, string[]> }) {
+  const th: React.CSSProperties = { border: "1px solid #111", padding: "4px 5px", fontSize: 11, fontWeight: 700, textAlign: "center", background: "#EEF2F7" };
+  const td: React.CSSProperties = { border: "1px solid #111", padding: "4px 5px", fontSize: 11, verticalAlign: "top", height: 20 };
+  const judul = (t: string) => <div style={{ fontWeight: 800, fontSize: 13, margin: "14px 0 5px" }}>{t}</div>;
+  const tabel = (head: string[], rows: React.ReactNode[][], minRows: number) => {
+    const isi = [...rows];
+    while (isi.length < minRows) isi.push(head.map(() => ""));
+    return (
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead><tr>{head.map((h, i) => <th key={i} style={th}>{h}</th>)}</tr></thead>
+        <tbody>{rows.length ? isi.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} style={td}>{c}</td>)}</tr>) : <tr><td colSpan={head.length} style={{ ...td, textAlign: "center", fontStyle: "italic" }}>{KOSONG_OPERASI}</td></tr>}</tbody>
+      </table>
+    );
+  };
+  const kond = (v: string) => (v === "baik" ? "Baik" : v === "tidak" ? "Tidak baik" : "-");
+  const adaCyto = (opId: string) => !!cytoIds && cytoIds.has(String(opId));
+  const perawatSel = (opId: string): React.ReactNode => {
+    const t = (perawatMap && perawatMap[String(opId)]) || [];
+    return t.length ? <div>{t.map((x, k) => <div key={k}>{x}</div>)}</div> : "";
+  };
+  const cytoCatatan = (cyto: boolean, teks: string): React.ReactNode => cyto
+    ? <div>{teks && <div>{teks}</div>}<div style={{ color: "#DC2626", fontWeight: 800, textTransform: "uppercase" }}>OPERASI CYTO</div></div>
+    : teks;
+  const baris = (a: string, b: string) => <tr><td style={{ ...td, width: "34%", fontWeight: 700 }}>{a}</td><td style={td}>{b}</td></tr>;
+  return (
+    <div className="kb-lembar" style={{ width: 794, boxSizing: "border-box", padding: 28, background: "#fff", color: "#111", fontFamily: "'Times New Roman',Times,serif" }}>
+      <style>{".kb-lembar table,.kb-lembar th,.kb-lembar td{font-size:14px !important;font-family:Times New Roman,Times,serif !important}"}</style>
+      <div style={{ textAlign: "center", fontWeight: 800, fontSize: 17 }}>LAPORAN HARIAN KAMAR BEDAH</div>
+      <div style={{ textAlign: "center", fontSize: 14, marginBottom: 10 }}>RS Panti Rini</div>
+      <table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>
+        {baris("Tanggal", tanggalPanjang(l.tanggal))}
+        {baris("Shift", SHIFT_LABEL[l.shift])}
+        {baris("Serah terima", `${SHIFT_LABEL[l.dari]} ke ${SHIFT_LABEL[l.ke]}`)}
+        {baris("Jumlah operasi", l.jumlahOperasi)}
+        {baris("Operasi darurat / cyto", l.adaCyto === "ya" ? "Ya" : "Tidak")}
+        {baris("Total pasien", l.totalPasien)}
+      </tbody></table>
+      {judul("JADWAL OPERASI")}
+      {tabel(["No", "Jam", "Nama Pasien", "Jenis Operasi", "Dokter Operator", "Dokter Anestesi", "Perawat", "Status", "Catatan"],
+        l.jadwal.map((r, i) => [String(i + 1), r.jam, mask(r.pasien), r.jenis, r.operator, r.anestesi, perawatSel(r.opId), r.status, cytoCatatan(!!r.cyto || adaCyto(r.opId), r.catatan)]), 10)}
+      {judul(`RENCANA OPERASI — ${rencanaHariPenuh(l.dari, l.ke) ? "Semua operasi besok" : SHIFT_LABEL[l.ke]}, ${tanggalPanjang(l.tanggalRencana)}`)}
+      {tabel(["Tanggal", "Jam", "Dokter Operator", "Dokter Anestesi", "Nama", "Umur", "Kamar", "Jenis Operasi", "Alkes", "Keterangan"],
+        l.rencana.map((r) => [fmtTgl(r.tanggal), r.jam, r.operator, r.anestesi, mask(r.pasien), r.umur, r.kamar, r.jenis, r.alkes, cytoCatatan(adaCyto(r.opId), r.keterangan)]), 4)}
+      {judul(judulKandidat(l))}
+      {tabel(["Tanggal", "Jam", "Dokter", "Nama", "Umur", "Jenis Operasi", "Keterangan"],
+        l.kandidat.map((r) => [fmtTgl(r.tanggal), r.jam, r.dokter, mask(r.pasien), r.umur, r.jenis, cytoCatatan(adaCyto(r.opId), r.keterangan)]), 3)}
+      <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}><tbody><tr>
+      <td style={{ width: "50%", verticalAlign: "top", paddingRight: 8, border: "none" }}>
+      {judul("KONDISI PERALATAN & KAMAR")}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>
+        {ALAT_BUTIR.map((b) => <tr key={b.k}>{[<td key="a" style={{ ...td, width: "34%", fontWeight: 700 }}>{b.l}</td>, <td key="b" style={td}>{kond(l.alat[b.k])}</td>]}</tr>)}
+        {baris("Lain-lain", l.alatLain)}
+        {baris("Catatan", l.alatCatatan)}
+      </tbody></table>
+      </td>
+      <td style={{ width: "50%", verticalAlign: "top", paddingLeft: 8, border: "none" }}>
+      {judul("STOK & BAHAN")}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>
+        {baris("Instrumen", l.instrumen)}
+        {baris("Implan / Bahan Habis Pakai", l.implan)}
+        {baris("Alkes yang dipakai", l.alkesDipakai)}
+        {baris("Alkes persediaan", l.alkesPersediaan)}
+        {baris("PA", l.pa)}
+        {baris("Lain-lain", l.stokLain)}
+        {baris("Catatan", l.stokCatatan)}
+      </tbody></table>
+      </td></tr></tbody></table>
+      {judul("KEJADIAN / INSIDEN / KENDALA")}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>
+        {baris("Ada kejadian?", l.kejadian === "ya" ? "Ya" : "Tidak")}
+        {baris("Jika ada, jelaskan", l.kejadian === "ya" ? l.uraian : "-")}
+      </tbody></table>
+      <div style={{ display: "flex", gap: 10, marginTop: 22, fontSize: 14, textAlign: "center" }}>
+        {[["Petugas Shift Lama", l.lama], ["Petugas Shift Baru", l.baru], ["Mengetahui / Kepala Kamar Bedah", l.kepala]].map(([a, b]) => (
+          <div key={a} style={{ flex: 1 }}>
+            <div style={{ fontWeight: 700 }}>{a}</div>
+            <div style={{ height: 52 }} />
+            <div style={{ borderTop: "1px solid #111", paddingTop: 3 }}>Nama Jelas: <b>{b || "........................"}</b></div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function ViewLaporanHarian({ ops, staff, showToast, role, privacyMode, upsertOneToSupa, deleteFromSupa, dbxCfg }: any) {
+  const [malamAktif, setMalamAktif] = useState(false);
+  const [now, setNow] = useState<Date>(() => new Date());
+  const [laporanList, setLaporanList] = useState<LaporanHarian[]>([]);
+  const [pratinjau, setPratinjau] = useState<LaporanHarian | null>(null);
+  const [lihatSaja, setLihatSaja] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const lembarRef = useRef<HTMLDivElement>(null);
+  const [dlMode, setDlMode] = useState<"tanggal" | "bulan" | "tahun">("bulan");
+  const hariIni = isoLokal(now);
+  const [dlTgl, setDlTgl] = useState(hariIni);
+  const [dlBln, setDlBln] = useState(hariIni.slice(0, 7));
+  const [dlThn, setDlThn] = useState(hariIni.slice(0, 4));
+
+  const [form, setForm] = useState<FormState>(() => {
+    const n = new Date(); const t = isoLokal(n);
+    const awal = formAwal(t, shiftDariJam(`${pad2(n.getHours())}:${pad2(n.getMinutes())}`, false));
+    try {
+      const raw = localStorage.getItem(DRAFT_KEY);
+      if (raw) { const d = JSON.parse(raw); if (d && d.tanggal === t) return { ...awal, ...d }; }
+    } catch { /* draf rusak — abaikan */ }
+    return awal;
+  });
+  const set = (patch: Partial<FormState>) => setForm((p) => ({ ...p, ...patch }));
+  const setOv = (key: string, patch: Record<string, any>) => setForm((p) => ({ ...p, ov: { ...p.ov, [key]: { ...(p.ov[key] || {}), ...patch } } }));
+
+  const mask = (s: string) => maskName(s, privacyMode);
+
+  /* jam berjalan (24 jam) */
+  useEffect(() => { const i = setInterval(() => setNow(new Date()), 30000); return () => clearInterval(i); }, []);
+  /* draf otomatis di perangkat */
+  useEffect(() => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(form)); } catch { /* storage penuh/diblokir */ } }, [form]);
+
+  /* muat awal + realtime */
+  useEffect(() => {
+    let batal = false;
+    (async () => {
+      try {
+        const r = await SUPA_CLIENT.from("kb_laporan_harian").select("data").order("updated_at", { ascending: false });
+        if (!batal && r.data) setLaporanList(r.data.map((x: any) => x.data).filter(Boolean));
+        const c = await SUPA_CLIENT.from("kamar_bedah_config").select("value").eq("key", "laporan_harian_cfg");
+        const v = c.data?.[0]?.value;
+        if (v && !batal) { const p = typeof v === "string" ? JSON.parse(v) : v; setMalamAktif(!!p?.malamAktif); }
+      } catch { /* offline — pakai state lokal */ }
+    })();
+    const ch = SUPA_CLIENT.channel("kb-laporan-harian-rt")
+      .on("postgres_changes", { event: "*", schema: "public", table: "kb_laporan_harian" }, (p: any) => {
+        if (p.eventType === "DELETE") { const id = p.old?.id; if (id) setLaporanList((x) => x.filter((r) => r.id !== id)); }
+        else if (p.new?.data) { const d = p.new.data as LaporanHarian; setLaporanList((x) => [d, ...x.filter((r) => r.id !== d.id)]); }
+      }).subscribe();
+    return () => { batal = true; SUPA_CLIENT.removeChannel(ch); };
+  }, []);
+
+  const simpanCfg = async (v: boolean) => {
+    setMalamAktif(v);
+    if (!v && form.shift === "malam") set({ shift: "siang" });
+    const { error } = await SUPA_CLIENT.from("kamar_bedah_config").upsert({ key: "laporan_harian_cfg", value: JSON.stringify({ malamAktif: v }) }, { onConflict: "key" });
+    showToast(error ? "Pengaturan shift malam gagal disimpan ke server" : (v ? "Shift Malam diaktifkan" : "Shift Malam dinonaktifkan"), error ? C.d : C.s);
+  };
+
+  /* ── turunan dari form & data operasi ── */
+  const dariEff: ShiftKey = (form.dari || form.shift) as ShiftKey;
+  const keEff: ShiftKey = (form.ke || shiftBerikut(form.shift, malamAktif)) as ShiftKey;
+  const tglRencana = tanggalTujuan(form.tanggal, dariEff, keEff);
+
+  const jadwalAuto = useMemo(() => susunJadwal(ops, form.tanggal, form.shift, malamAktif), [ops, form.tanggal, form.shift, malamAktif]);
+  const jadwal: JadwalRow[] = useMemo(() => jadwalAuto.map((r) => { const o = form.ov["j:" + r.opId] || {}; return { ...r, status: o.status ?? r.status, catatan: o.catatan ?? r.catatan }; }), [jadwalAuto, form.ov]);
+  const penuh = rencanaHariPenuh(dariEff, keEff);
+  const rencanaAuto = useMemo(() => penuh ? susunRencanaHariPenuh(ops, tglRencana) : susunRencana(ops, tglRencana, keEff, malamAktif), [ops, tglRencana, keEff, malamAktif, penuh]);
+  const rencana: RencanaRow[] = useMemo(() => rencanaAuto.map((r) => { const o = form.ov["r:" + r.opId] || {}; return { ...r, alkes: o.alkes ?? r.alkes, keterangan: o.keterangan ?? r.keterangan }; }), [rencanaAuto, form.ov]);
+  const lusa = pakaiKandidatLusa(form.shift, malamAktif);
+  const kandidat: KandidatRow[] = useMemo(() => lusa ? susunKandidatLusa(ops, form.tanggal) : susunKandidat(ops, form.tanggal), [ops, form.tanggal, lusa]);
+  const cytoIds = useMemo(() => new Set<string>((ops || []).filter((o: any) => o && o.opType === "cyto").map((o: any) => String(o.id))), [ops]);
+  const perawatMap = useMemo(() => {
+    const m: Record<string, string[]> = {};
+    (ops || []).forEach((o: any) => {
+      if (!o) return;
+      const pasang: [string, any][] = [["Asisten", o.assistantNurse], ["Instrumen", o.circulatingNurse], ["Anestesi", o.anesthesiaNurse], ["Onloop", o.onloopNurse], ["RR/Katim", o.rrKatim]];
+      m[String(o.id)] = pasang.filter(([, v]) => String(v || "").trim()).map(([k, v]) => k + ": " + String(v).trim());
+    });
+    return m;
+  }, [ops]);
+
+  const jumlahOperasi = form.jumlahManual !== "" ? form.jumlahManual : String(jadwal.length);
+  const totalPasien = form.totalManual !== "" ? form.totalManual : String(jadwal.filter((r) => r.status !== "Batal").length);
+  const adaCyto: "ya" | "tidak" = (form.cyto || (jadwal.some((r) => r.cyto) ? "ya" : "tidak")) as "ya" | "tidak";
+
+  const validasi = (): string => {
+    if (!form.tanggal) return "Tanggal belum diisi";
+    if (form.shift === "malam" && !malamAktif) return "Shift Malam sedang dinonaktifkan";
+    const belum = ALAT_BUTIR.filter((b) => !form.alat[b.k]);
+    if (belum.length) return "Kondisi peralatan belum dipilih: " + belum.map((b) => b.l).join(", ");
+    if (!form.instrumen || !form.implan) return "Pilihan Instrumen dan Implan/BHP belum dipilih";
+    if (!form.kejadian) return "Pilih Ada Kejadian: Ya atau Tidak";
+    if (form.kejadian === "ya" && !form.uraian.trim()) return "Jelaskan kejadian yang terjadi";
+    if (!form.lama.trim() || !form.baru.trim()) return "Nama Petugas Shift Lama dan Shift Baru wajib diisi";
+    return "";
+  };
+
+  const bangunLaporan = (): LaporanHarian => {
+    const id = `${form.tanggal}_${form.shift}`;
+    const sudah = laporanList.find((x) => x.id === id);
+    const iso = new Date().toISOString();
+    return {
+      id, tanggal: form.tanggal, hari: namaHari(form.tanggal), shift: form.shift, dari: dariEff, ke: keEff, tanggalRencana: tglRencana,
+      jumlahOperasi, adaCyto, totalPasien, jadwal, rencana, kandidat, tanggalKandidat: lusa ? tglLusa(form.tanggal) : undefined,
+      alat: form.alat, alatLain: form.alatLain, alatCatatan: form.alatCatatan,
+      instrumen: form.instrumen, implan: form.implan, alkesDipakai: form.alkesDipakai, alkesPersediaan: form.alkesPersediaan, pa: form.pa,
+      stokLain: form.stokLain, stokCatatan: form.stokCatatan, kejadian: form.kejadian as "ya" | "tidak", uraian: form.uraian,
+      lama: form.lama.trim(), baru: form.baru.trim(), kepala: form.kepala.trim(),
+      operator: role === "admin" ? "Admin" : "Perawat", createdAt: sudah?.createdAt || iso, updated_at: iso,
+    };
+  };
+
+  const keAtasPreview = () => {
+    const err = validasi();
+    if (err) { showToast(err, C.w); return; }
+    { setLihatSaja(false); setPratinjau(bangunLaporan()); }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const simpan = async () => {
+    if (!pratinjau) return;
+    setBusy(true);
+    const l = pratinjau;
+    const semua = [l, ...laporanList.filter((x) => x.id !== l.id)];
+    setLaporanList(semua);
+    const res = await upsertOneToSupa("kb_laporan_harian", l);
+    if (!res?.ok) showToast(`Gagal menyimpan ke server: ${res?.error || "error"} (tersimpan di perangkat ini)`, C.d);
+    else showToast("Laporan harian tersimpan", C.s);
+    try {
+      const folder = (dbxCfg?.path || "/kamarbedah/").replace(/[^/]+$/, "");
+      const tgl = l.tanggal;
+      const buf = await buatWorkbookLaporanLengkap(filterLaporan(semua, "tanggal", tgl), { cytoIds, perawatMap }).xlsx.writeBuffer();
+      const d = await dropboxUploadBytes(`${folder}LaporanHarian_${tgl}.xlsx`, buf as unknown as ArrayBuffer);
+      if (!d?.ok) showToast("Excel ke Dropbox gagal: " + (d?.msg || "error"), C.w);
+    } catch { showToast("Excel ke Dropbox gagal", C.w); }
+    AmbilLogMedis("LAPORAN_HARIAN", l.operator, "SIMPAN_LAPORAN_HARIAN",
+      `Laporan harian ${l.tanggal} ${SHIFT_LABEL[l.shift]} disimpan`, { id: l.id, shift: l.shift, jumlahOperasi: l.jumlahOperasi });
+    if (res?.ok) {
+      try { localStorage.removeItem(DRAFT_KEY); } catch { /* abaikan */ }
+      const n = new Date();
+      setForm(formAwal(isoLokal(n), shiftDariJam(pad2(n.getHours()) + ":" + pad2(n.getMinutes()), malamAktif)));
+      setLihatSaja(true);
+    }
+    setBusy(false);
+  };
+
+  const cetak = () => {
+    const el = lembarRef.current;
+    if (!el) { showToast("Lembar belum siap dicetak", C.w); return; }
+    const ifr = document.createElement("iframe");
+    ifr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+    document.body.appendChild(ifr);
+    const w = ifr.contentWindow;
+    if (!w) { ifr.remove(); return; }
+    w.document.open();
+    w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>Laporan Harian OK</title><style>@page{size:A4;margin:6mm}body{margin:0}.kb-lembar{zoom:0.94}</style></head><body>" + el.innerHTML + "</body></html>");
+    w.document.close();
+    setTimeout(() => { w.focus(); w.print(); setTimeout(() => ifr.remove(), 3000); }, 400);
+  };
+  const ambilCanvas = async () => {
+    const el = lembarRef.current;
+    if (!el) throw new Error("Lembar belum siap");
+    return html2canvas(el, { backgroundColor: "#ffffff", scale: 2 });
+  };
+  const namaFile = (ext: string) => `LaporanHarianOK_${pratinjau?.tanggal}_${pratinjau?.shift}.${ext}`;
+  const unduhJpg = async () => {
+    setBusy(true);
+    try {
+      const cv = await ambilCanvas();
+      const a = document.createElement("a");
+      a.href = cv.toDataURL("image/jpeg", 0.92); a.download = namaFile("jpg"); a.click();
+      showToast("JPG diunduh", C.s);
+    } catch (e: any) { showToast("Gagal membuat JPG: " + (e?.message || "error"), C.d); }
+    setBusy(false);
+  };
+  const unduhPdf = async () => {
+    setBusy(true);
+    try {
+      const cv = await ambilCanvas();
+      const PW = 595.28; const PH = 841.89;
+      const tinggiHal = Math.floor((cv.width * PH) / PW);
+      const hal: { jpeg: Uint8Array; w: number; h: number }[] = [];
+      for (let y = 0; y < cv.height; y += tinggiHal) {
+        const h = Math.min(tinggiHal, cv.height - y);
+        const part = document.createElement("canvas");
+        part.width = cv.width; part.height = h;
+        const ctx = part.getContext("2d");
+        if (!ctx) throw new Error("Canvas tidak tersedia");
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, part.width, h);
+        ctx.drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h);
+        const bin = atob(part.toDataURL("image/jpeg", 0.92).split(",")[1]);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        hal.push({ jpeg: arr, w: part.width, h });
+      }
+      const url = URL.createObjectURL(buatPdfDariJpeg(hal));
+      const a = document.createElement("a");
+      a.href = url; a.download = namaFile("pdf"); a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      showToast("PDF diunduh", C.s);
+    } catch (e: any) { showToast("Gagal membuat PDF: " + (e?.message || "error"), C.d); }
+    setBusy(false);
+  };
+
+  const salinTeks = async () => {
+    if (!pratinjau) return;
+    try { await navigator.clipboard.writeText(buatTeksLaporan(pratinjau, mask)); showToast("Teks laporan disalin", C.s); }
+    catch { showToast("Gagal menyalin teks", C.w); }
+  };
+
+  const unduhExcel = () => {
+    const nilai = dlMode === "tanggal" ? dlTgl : dlMode === "bulan" ? dlBln : dlThn;
+    const list = filterLaporan(laporanList, dlMode, nilai);
+    if (!list.length) { showToast("Tidak ada laporan harian untuk " + nilai, C.w); return; }
+    buatWorkbookLaporanLengkap(list, { cytoIds, perawatMap }).xlsx.writeBuffer().then((buf) => {
+      const url = URL.createObjectURL(new Blob([buf as unknown as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = `LaporanHarianOK_${nilai}.xlsx`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }).catch((e) => showToast("Gagal membuat Excel: " + ((e as any)?.message || "error"), C.d));
+    showToast(`Excel diunduh (${list.length} laporan)`, C.s);
+  };
+
+  const buka = (l: LaporanHarian) => {
+    const ov: Record<string, any> = {};
+    l.jadwal.forEach((r) => { ov["j:" + r.opId] = { status: r.status, catatan: r.catatan }; });
+    l.rencana.forEach((r) => { ov["r:" + r.opId] = { alkes: r.alkes, keterangan: r.keterangan }; });
+    setForm({
+      ...formAwal(l.tanggal, l.shift), dari: l.dari, ke: l.ke, jumlahManual: l.jumlahOperasi, totalManual: l.totalPasien, cyto: l.adaCyto, ov,
+      alat: l.alat || {}, alatLain: l.alatLain || "", alatCatatan: l.alatCatatan || "", instrumen: l.instrumen || "", implan: l.implan || "",
+      alkesDipakai: l.alkesDipakai || "", alkesPersediaan: l.alkesPersediaan || "", pa: l.pa || "", stokLain: l.stokLain || "", stokCatatan: l.stokCatatan || "",
+      kejadian: l.kejadian || "", uraian: l.uraian || "", lama: l.lama || "", baru: l.baru || "", kepala: l.kepala || "",
+    });
+    setPratinjau(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const aksiRef = useRef<any>({});
+  const unduhWord = () => {
+    const el = lembarRef.current;
+    if (!el) { showToast("Lembar belum siap", C.w); return; }
+    downloadElementAsWord(el, namaFile("doc"));
+    showToast("Word diunduh", C.s);
+  };
+  aksiRef.current = { unduhPdf, unduhWord };
+  const itemRiwayat = laporanList.map((l) => ({ id: String(l.id), tanggal: String(l.tanggal), label: SHIFT_LABEL[l.shift], ket: l.jumlahOperasi + " operasi", urut: ["pagi", "siang", "malam"].indexOf(l.shift), data: l }));
+  const unduhXlsxLH = (list: LaporanHarian[], nama: string) => {
+    buatWorkbookLaporanLengkap(list, { cytoIds, perawatMap }).xlsx.writeBuffer().then((buf) => {
+      const url = URL.createObjectURL(new Blob([buf as unknown as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = nama; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      showToast("Excel diunduh", C.s);
+    }).catch((e) => showToast("Gagal membuat Excel: " + ((e as any)?.message || "error"), C.d));
+  };
+  const unduhRiwayat = (it: any, fmt: "excel" | "word" | "pdf") => {
+    const l = it.data as LaporanHarian;
+    if (fmt === "excel") { unduhXlsxLH([l], "LaporanHarianOK_" + l.tanggal + "_" + l.shift + ".xlsx"); return; }
+    setLihatSaja(true); setPratinjau(l);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    setTimeout(() => { if (fmt === "pdf") aksiRef.current.unduhPdf(); else aksiRef.current.unduhWord(); }, 900);
+  };
+  const excelBulan = (list: any[], bulan: string) => unduhXlsxLH(list.map((x: any) => x.data), "LaporanHarianOK_" + bulan + ".xlsx");
+  const hapus = async (l: LaporanHarian) => {
+    if (!window.confirm(`Hapus laporan ${fmtTgl(l.tanggal)} ${SHIFT_LABEL[l.shift]}?`)) return;
+    const res = await deleteFromSupa?.("kb_laporan_harian", l.id);
+    if (res && res.ok === false) { showToast("Gagal menghapus: " + (res.error || "error"), C.d); return; }
+    setLaporanList((x) => x.filter((r) => r.id !== l.id));
+    showToast("Laporan dihapus", C.s);
+  };
+
+  const ta = { ...iS, minHeight: 60, resize: "vertical", lineHeight: 1.6 } as React.CSSProperties;
+  const jamSekarang = `${pad2(now.getHours())}:${pad2(now.getMinutes())}`;
+
+  /* ══════════ PREVIEW ══════════ */
+  if (pratinjau) {
+    return (
+      <div style={{ paddingBottom: 24 }}>
+        <Card>
+          <SH label="Preview Laporan Harian OK" />
+          {lihatSaja
+            ? <div style={{ fontSize: 14, fontWeight: 700, color: "#166534", background: "#DCFCE7", borderRadius: 10, padding: "10px 12px", marginBottom: 10 }}><IkCek size={15} strokeWidth={2.8} style={{verticalAlign:"-2px",marginRight:6}}/>Laporan sudah tersimpan. Gunakan Print, PDF, JPG, atau Salin teks.</div>
+            : <div style={{ fontSize: 20, fontWeight: 800, color: "#fff", background: "#DC2626", borderRadius: 10, padding: "14px 12px", marginBottom: 12, textAlign: "center", lineHeight: 1.4 }}><IkPeringatan size={22} strokeWidth={2.6} style={{verticalAlign:"-2px",marginRight:8}}/>HARAP DISIMPAN!<div style={{ fontSize: 14, fontWeight: 600, marginTop: 2 }}>Tekan tombol Simpan sebelum keluar dari halaman ini</div></div>}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {!lihatSaja && <Btn onClick={simpan} disabled={busy}><IkSimpan size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Simpan</Btn>}
+            <Btn outline onClick={cetak} disabled={busy}><IkPrinter size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Print</Btn>
+            <Btn outline onClick={unduhPdf} disabled={busy}>⬇ PDF</Btn>
+            <Btn outline onClick={unduhJpg} disabled={busy}>⬇ JPG</Btn>
+            <Btn outline onClick={salinTeks} disabled={busy}><IkSalin size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Salin teks</Btn>
+            {lihatSaja
+              ? <><Btn outline onClick={() => buka(pratinjau)} disabled={busy}><IkEdit size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Edit</Btn><Btn outline onClick={() => setPratinjau(null)} disabled={busy}><IkX size={15} strokeWidth={2.4} style={{verticalAlign:"-2px",marginRight:5}}/>Tutup</Btn></>
+              : <Btn outline onClick={() => setPratinjau(null)} disabled={busy}>← Kembali edit</Btn>}
+          </div>
+        </Card>
+        <div style={{ overflowX: "auto", marginTop: 12, background: "#E5E7EB", padding: 8, borderRadius: 10 }}>
+          <div ref={lembarRef} style={{ width: 794 }}><Lembar cytoIds={cytoIds} perawatMap={perawatMap} l={pratinjau} mask={mask} /></div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ══════════ FORM ══════════ */
+  const riwayat = [...laporanList].sort(urutLaporanTurun).slice(0, 8);
+  const daftarPerawat: string[] = Array.from(new Set<string>((staff || []).filter((x: any) => x.type !== "surgeon" && x.type !== "anesthesiologist").map((x: any) => String(x.name || "").split(",")[0].trim()).filter(Boolean))).sort((a: string, b: string) => a.localeCompare(b, "id"));
+  return (
+    <div className="kb-lap-2kol" style={{ paddingBottom: 24 }}>
+      <div className="kb-lap-kiri">
+      
+
+      <FormBertahap labels={["Shift & Operasi", "Kondisi & Serah Terima"]} groups={[[0, 1, 2, 3], [4, 5, 6, 7, 8]]} warna={C.p}>
+      
+
+      <Card>
+        <SH label="Laporan Harian OK" />
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
+          <div style={{ fontWeight: 800, fontSize: 15 }}>{tanggalPanjang(hariIni)}</div>
+          <div style={{ fontWeight: 800, fontSize: 18, color: C.p }}>{jamSekarang} WIB</div>
+        </div>
+        <LF label="Tanggal laporan">
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input style={iS} type="date" value={form.tanggal} onChange={(e) => e.target.value && set({ tanggal: e.target.value })} />
+            {form.tanggal !== hariIni && <Btn sm outline onClick={() => set({ tanggal: hariIni })}>Hari ini</Btn>}
+          </div>
+          <div style={{ fontSize: 12, color: C.tL, marginTop: 4 }}>{namaHari(form.tanggal)}</div>
+        </LF>
+        <LF label="Shift">
+          <Pilih value={form.shift} onChange={(v) => set({ shift: v as ShiftKey })}
+            opsi={SHIFT_URUT.map((s) => ({ v: s, l: s === "malam" && !malamAktif ? "Malam (nonaktif)" : SHIFT_LABEL[s].replace("Shift ", ""), off: s === "malam" && !malamAktif }))} />
+        </LF>
+        <div style={{ display: "flex", gap: 10 }}>
+          <div style={{ flex: 1 }}><LF label="Dari shift">
+            <select style={iS} value={dariEff} onChange={(e) => set({ dari: e.target.value as ShiftKey })}>
+              {SHIFT_URUT.map((s) => <option key={s} value={s} disabled={s === "malam" && !malamAktif}>{SHIFT_LABEL[s]}</option>)}
+            </select></LF></div>
+          <div style={{ flex: 1 }}><LF label="Ke shift">
+            <select style={iS} value={keEff} onChange={(e) => set({ ke: e.target.value as ShiftKey })}>
+              {SHIFT_URUT.map((s) => <option key={s} value={s} disabled={s === "malam" && !malamAktif}>{SHIFT_LABEL[s]}</option>)}
+            </select></LF></div>
+        </div>
+        {role === "admin" && <Toggle value={malamAktif} onChange={(v: any) => simpanCfg(typeof v === "boolean" ? v : !malamAktif)} label="Shift Malam aktif" sub="Matikan jika tidak ada dinas malam" />}
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <SH label="1. Ringkasan" />
+        <div style={{ display: "flex", gap: 10 }}>
+          <div style={{ flex: 1 }}><LF label="Jumlah operasi">
+            <input style={iS} inputMode="numeric" value={jumlahOperasi} onChange={(e) => set({ jumlahManual: e.target.value.replace(/\D/g, "") })} />
+            {form.jumlahManual !== "" && <button type="button" onClick={() => set({ jumlahManual: "" })} style={{ background: "none", border: "none", color: C.p, fontSize: 11, cursor: "pointer", padding: 0 }}>↺ otomatis</button>}
+          </LF></div>
+          <div style={{ flex: 1 }}><LF label="Total pasien (shift ini)">
+            <input style={iS} inputMode="numeric" value={totalPasien} onChange={(e) => set({ totalManual: e.target.value.replace(/\D/g, "") })} />
+            {form.totalManual !== "" && <button type="button" onClick={() => set({ totalManual: "" })} style={{ background: "none", border: "none", color: C.p, fontSize: 11, cursor: "pointer", padding: 0 }}>↺ otomatis</button>}
+          </LF></div>
+        </div>
+        <LF label="Operasi darurat / cyto">
+          <Pilih value={adaCyto} onChange={(v) => set({ cyto: v as "ya" | "tidak" })} opsi={[{ v: "ya", l: "Ya", c: C.d }, { v: "tidak", l: "Tidak" }]} />
+        </LF>
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <SH label={`2. Jadwal operasi — ${SHIFT_LABEL[form.shift]}`} />
+        <div style={{ fontSize: 12, color: C.tL, marginBottom: 8 }}>Di sistem ada {(ops || []).filter((o: any) => o && o.date === form.tanggal).length} operasi pada {fmtTgl(form.tanggal)}; {jadwal.length} masuk {SHIFT_LABEL[form.shift]}.</div>
+        {!jadwal.length && <div style={{ fontSize: 13, color: C.tL }}>Tidak ada operasi terdaftar pada shift ini.</div>}
+        {jadwal.map((r) => (
+          <div key={r.opId} style={{ border: `1px solid ${C.b}`, borderRadius: 10, padding: 10, marginBottom: 8 }}>
+            <div style={{ fontWeight: 700, fontSize: 13 }}>{r.jam || "--:--"} • {mask(r.pasien)}{r.cyto ? " • CYTO" : ""}</div>
+            <div style={{ fontSize: 12, color: C.tL, margin: "2px 0 6px" }}>{r.jenis} | Operator: {r.operator || "-"} | Anestesi: {r.anestesi || "-"}</div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <select style={{ ...iS, flex: 1 }} value={r.status} onChange={(e) => setOv("j:" + r.opId, { status: e.target.value })}>
+                {STATUS_OPSI.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+              <input style={{ ...iS, flex: 2 }} placeholder="Catatan (opsional)" value={r.catatan} onChange={(e) => setOv("j:" + r.opId, { catatan: e.target.value })} />
+            </div>
+          </div>
+        ))}
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <SH label={`3. Rencana operasi — ${penuh ? "Semua operasi besok" : SHIFT_LABEL[keEff]}, ${tanggalPanjang(tglRencana)}`} />
+        {!rencana.length && <div style={{ fontSize: 13, color: C.tL }}>Belum ada operasi terdaftar pada shift tujuan.</div>}
+        {rencana.map((r) => (
+          <div key={r.opId} style={{ border: `1px solid ${C.b}`, borderRadius: 10, padding: 10, marginBottom: 8 }}>
+            <div style={{ fontWeight: 700, fontSize: 13 }}>{r.jam || "--:--"} • {mask(r.pasien)}{r.umur ? ` (${r.umur})` : ""} • Kamar {r.kamar || "-"}</div>
+            <div style={{ fontSize: 12, color: C.tL, margin: "2px 0 6px" }}>{r.jenis} | Operator: {r.operator || "-"} | Anestesi: {r.anestesi || "-"}</div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <input style={{ ...iS, flex: 1 }} placeholder="Alkes yang dipakai" value={r.alkes} onChange={(e) => setOv("r:" + r.opId, { alkes: e.target.value })} />
+              <input style={{ ...iS, flex: 1 }} placeholder="Keterangan" value={r.keterangan} onChange={(e) => setOv("r:" + r.opId, { keterangan: e.target.value })} />
+            </div>
+          </div>
+        ))}
+        <div style={{ fontSize: 12, color: C.tL, marginTop: 4 }}>{`Kandidat (${lusa ? "operasi lusa" : "operasi besok"}, otomatis): ${kandidat.length} operasi — tampil di preview.`}</div>
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <SH label="4. Kondisi peralatan & kamar" />
+        {ALAT_BUTIR.map((b) => (
+          <LF key={b.k} label={b.l}>
+            <Pilih value={form.alat[b.k] || ""} onChange={(v) => set({ alat: { ...form.alat, [b.k]: v } })} opsi={[{ v: "baik", l: "Baik", c: C.s }, { v: "tidak", l: "Tidak baik", c: C.d }]} />
+          </LF>
+        ))}
+        <LF label="Lain-lain"><input style={iS} value={form.alatLain} onChange={(e) => set({ alatLain: e.target.value })} /></LF>
+        <LF label="Catatan"><textarea style={ta} value={form.alatCatatan} onChange={(e) => set({ alatCatatan: e.target.value })} /></LF>
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <SH label="5. Stok & bahan" />
+        <LF label="Instrumen"><Pilih value={form.instrumen} onChange={(v) => set({ instrumen: v })} opsi={STOK_OPSI.map((s) => ({ v: s, l: s }))} /></LF>
+        <LF label="Implan / Bahan habis pakai"><Pilih value={form.implan} onChange={(v) => set({ implan: v })} opsi={STOK_OPSI.map((s) => ({ v: s, l: s }))} /></LF>
+        <LF label="Alkes yang dipakai"><input style={iS} value={form.alkesDipakai} onChange={(e) => set({ alkesDipakai: e.target.value })} /></LF>
+        <LF label="Alkes persediaan"><input style={iS} value={form.alkesPersediaan} onChange={(e) => set({ alkesPersediaan: e.target.value })} /></LF>
+        <LF label="PA"><input style={iS} value={form.pa} onChange={(e) => set({ pa: e.target.value })} /></LF>
+        <LF label="Lain-lain"><input style={iS} value={form.stokLain} onChange={(e) => set({ stokLain: e.target.value })} /></LF>
+        <LF label="Catatan"><textarea style={ta} value={form.stokCatatan} onChange={(e) => set({ stokCatatan: e.target.value })} /></LF>
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <SH label="6. Kejadian / insiden / kendala" />
+        <LF label="Ada kejadian?"><Pilih value={form.kejadian} onChange={(v) => set({ kejadian: v as "ya" | "tidak" })} opsi={[{ v: "ya", l: "Ya", c: C.d }, { v: "tidak", l: "Tidak" }]} /></LF>
+        {form.kejadian === "ya" && <LF label="Jika ada, jelaskan"><textarea style={ta} value={form.uraian} onChange={(e) => set({ uraian: e.target.value })} /></LF>}
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <SH label="7. Serah terima" />
+        <LF label="Petugas shift lama (nama jelas)"><PilihNama value={form.lama} onChange={(v) => set({ lama: v })} daftar={daftarPerawat} placeholder="Pilih atau ketik nama" /></LF>
+        <LF label="Petugas shift baru (nama jelas)"><PilihNama value={form.baru} onChange={(v) => set({ baru: v })} daftar={daftarPerawat} placeholder="Pilih atau ketik nama" /></LF>
+        <LF label="Mengetahui / Kepala Kamar Bedah (nama jelas)"><PilihNama value={form.kepala} onChange={(v) => set({ kepala: v })} daftar={daftarPerawat} placeholder="Pilih atau ketik nama" /></LF>
+        <button type="button" onClick={keAtasPreview} style={{ width: "100%", padding: "12px 14px", borderRadius: 10, border: "none", background: "#7C3AED", color: "#fff", fontSize: 14, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}><IkMata size={16} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Lihat preview laporan</button>
+      </Card>
+
+      <Card style={{ marginTop: 12 }}>
+        <SH label="Unduh Excel per tanggal / bulan / tahun" />
+        <div style={{ marginTop: 12 }}>
+          <Pilih value={dlMode} onChange={(v) => setDlMode(v as "tanggal" | "bulan" | "tahun")} opsi={[{ v: "tanggal", l: "Per tanggal" }, { v: "bulan", l: "Per bulan" }, { v: "tahun", l: "Per tahun" }]} />
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            {dlMode === "tanggal" && <input style={iS} type="date" value={dlTgl} onChange={(e) => setDlTgl(e.target.value)} />}
+            {dlMode === "bulan" && <input style={iS} type="month" value={dlBln} onChange={(e) => setDlBln(e.target.value)} />}
+            {dlMode === "tahun" && <input style={iS} inputMode="numeric" maxLength={4} value={dlThn} onChange={(e) => setDlThn(e.target.value.replace(/\D/g, ""))} />}
+            <Btn onClick={unduhExcel}>⬇ Excel</Btn>
+          </div>
+        </div>
+      </Card>
+      </FormBertahap>
+      </div>
+      <div className="kb-lap-kanan kb-lap-kanan-turun">
+      <RiwayatBulanan judul="Riwayat per bulan" items={itemRiwayat} role={role} sibuk={busy}
+        kosongTeks="Belum ada laporan harian tersimpan di bulan ini."
+        onBuka={(it: any) => { setLihatSaja(true); setPratinjau(it.data); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+        onUnduh={unduhRiwayat}
+        onHapus={(it: any) => hapus(it.data)}
+        onExcelBulan={excelBulan} />
+      </div>
+    </div>
+  );
+}
+##### src/components/view-laporan-kepala-jaga.tsx
+import { Check as IkCek, AlertTriangle as IkPeringatan, Pencil as IkEdit, Save as IkSimpan, Printer as IkPrinter, ClipboardCopy as IkSalin, Smartphone as IkHP, Share2 as IkBagi, X as IkX } from "lucide-react"; /* patch95 */
+/* Tab Laporan Harian OK, pilihan "Laporan Kepala Jaga" (Versi 2).
+   Lembar jadi satu hari penuh dari data operasi dan jadwal siaga. Tanpa formulir.
+   Simpan = salinan tetap ke kb_laporan_kepala_jaga (id kj_YYYY-MM-DD).
+   Bagian bawah diambil dari Laporan Harian OK tanggal yang sama. */
+import { useState, useEffect, useMemo, useRef } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import html2canvas from "html2canvas";
+import { downloadElementAsWord, elementToWordBlob } from "../utils/word-export";
+import { normalizePhone62 } from "../utils";
+import { RiwayatBulanan } from "./riwayat-bulanan";
+import { C, iS } from "../constants";
+import { maskName } from "../utils";
+import { SUPA_CLIENT, AmbilLogMedis } from "../services/supabase";
+import { dropboxUploadBytes } from "../services/dropbox";
+import { Card, SH, LF, Btn } from "./primitives";
+import type { LaporanHarian } from "../utils/laporan-harian";
+import {
+  SHIFT_URUT, SHIFT_LABEL, ALAT_BUTIR, KOSONG_OPERASI,
+  isoLokal, tanggalPanjang, fmtTgl, susunRencana, susunKandidat, buatPdfDariJpeg,
+} from "../utils/laporan-harian";
+import { buatWorkbookKepalaJaga } from "../utils/laporan-kepala-jaga-excel";
+import { ViewLaporanHarian } from "./view-laporan-harian";
+import { FileText as IkonTulis, FileImage as IkonGambar } from "lucide-react";
+
+const TABEL = "kb_laporan_kepala_jaga";
+
+const pecahNama = (s: any): string[] =>
+  String(s || "").split(/[,;]/).map((x) => x.trim()).filter(Boolean);
+
+const daftarDari = (list: any, tunggal: any): string[] =>
+  Array.isArray(list) && list.filter(Boolean).length
+    ? list.map((x: any) => String(x).trim()).filter(Boolean)
+    : pecahNama(tunggal);
+
+const kondTeks = (v: string) => (v === "baik" ? "Baik" : v === "tidak" ? "Tidak baik" : "-");
+
+function buatTeks(d: any, mask: (s: string) => string): string {
+  const L: LaporanHarian | null = d.v1;
+  const x = (v: any) => (L ? String(v || "-") : "-");
+  const out: string[] = [];
+  out.push("LAPORAN KEPALA JAGA KAMAR BEDAH", "RS Panti Rini", "");
+  out.push(`Tanggal: ${tanggalPanjang(d.tanggal)}`, `Shift: ${d.shiftTeks}`);
+  out.push(`Serah terima: ${L ? `${SHIFT_LABEL[L.dari]} ke ${SHIFT_LABEL[L.ke]}` : "-"}`);
+  out.push(`Jumlah operasi: ${d.jumlah}`, `Operasi darurat / cyto: ${d.adaCyto ? "Ya" : "Tidak"}`, `Total pasien: ${d.jumlah}`, "");
+  out.push(`Siaga anestesi: ${(d.anest || []).join(", ") || "-"}`);
+  out.push(`Siaga anestesi cyto: ${(d.cyto || []).join(", ") || "-"}`);
+  out.push(`Perawat siaga: ${(d.nurses || []).join(", ") || "-"}`);
+  out.push(`Pembawa HP: ${d.pembawaHP || "-"}`, "");
+  const op = (judul: string, rows: any[]) => {
+    out.push(judul);
+    if (!rows.length) out.push(KOSONG_OPERASI);
+    rows.forEach((r: any, i: number) => {
+      out.push(`${i + 1}. ${r.jam} | ${mask(r.pasien)} | ${r.jenis} | Operator: ${r.operator || "-"} | Anestesi: ${r.anestesi || "-"}`);
+      if ((r.perawat || []).length) out.push(`   Perawat: ${r.perawat.join("; ")}`);
+    });
+    out.push("");
+  };
+  op("OPERASI PAGI", d.pagi || []);
+  op("OPERASI SIANG", d.siang || []);
+  out.push("OPERASI BESOK");
+  if (!(d.besok || []).length) out.push(KOSONG_OPERASI);
+  (d.besok || []).forEach((r: any, i: number) =>
+    out.push(`${i + 1}. ${fmtTgl(r.tanggal)} ${r.jam} | ${r.dokter || "-"} | ${mask(r.pasien)} | ${r.umur || "-"} | ${r.jenis} | ${r.keterangan || "-"}`));
+  out.push("", "KONDISI PERALATAN & KAMAR");
+  ALAT_BUTIR.forEach((b) => out.push(`${b.l}: ${L ? kondTeks((L.alat || {})[b.k]) : "-"}`));
+  out.push(`Lain-lain: ${x(L?.alatLain)}`, `Catatan: ${x(L?.alatCatatan)}`, "", "STOK & BAHAN");
+  out.push(`Instrumen: ${x(L?.instrumen)}`, `Implan / Bahan Habis Pakai: ${x(L?.implan)}`, `Alkes yang dipakai: ${x(L?.alkesDipakai)}`);
+  out.push(`Alkes persediaan: ${x(L?.alkesPersediaan)}`, `PA: ${x(L?.pa)}`, `Lain-lain: ${x(L?.stokLain)}`, `Catatan: ${x(L?.stokCatatan)}`, "");
+  out.push("KEJADIAN / INSIDEN / KENDALA", `Ada kejadian? ${L ? (L.kejadian === "ya" ? "Ya" : "Tidak") : "-"}`);
+  out.push(`Uraian: ${L && L.kejadian === "ya" ? L.uraian || "-" : "-"}`, "");
+  out.push(`Petugas Shift Lama: ${x(L?.lama)}`, `Petugas Shift Baru: ${x(L?.baru)}`, `Mengetahui / Kepala Kamar Bedah: ${x(L?.kepala)}`);
+  return out.join("\n");
+}
+
+function Lembar2({ d, mask, cytoIds }: { d: any; mask: (s: string) => string; cytoIds?: Set<string> }) {
+  const L: LaporanHarian | null = d.v1;
+  const th: CSSProperties = { border: "1px solid #111", padding: "4px 5px", fontSize: 11, fontWeight: 700, textAlign: "center", background: "#EEF2F7" };
+  const td: CSSProperties = { border: "1px solid #111", padding: "4px 5px", fontSize: 11, verticalAlign: "top", height: 20 };
+  const judul = (t: string) => <div style={{ fontWeight: 800, fontSize: 15, margin: "14px 0 5px" }}>{t}</div>;
+  const tabel = (head: string[], lebar: string[], rows: ReactNode[][], minRows: number) => {
+    const isi: ReactNode[][] = [...rows];
+    while (isi.length < minRows) isi.push(head.map(() => ""));
+    return (
+      <table style={{ width: "100%", borderCollapse: "collapse" }}>
+        <thead><tr>{head.map((h, i) => <th key={i} style={{ ...th, width: lebar[i] }}>{h}</th>)}</tr></thead>
+        <tbody>
+          {rows.length
+            ? isi.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} style={td}>{c}</td>)}</tr>)
+            : <tr><td colSpan={head.length} style={{ ...td, textAlign: "center", fontStyle: "italic" }}>{KOSONG_OPERASI}</td></tr>}
+        </tbody>
+      </table>
+    );
+  };
+  const baris = (a: string, b: string, w = "34%") => <tr><td style={{ ...td, width: w, fontWeight: 700 }}>{a}</td><td style={td}>{b}</td></tr>;
+  const perawatSel = (list: string[]): ReactNode => (
+    <div>{(list || []).map((t: string, k: number) => <div key={k}>{t}</div>)}</div>
+  );
+  const adaCyto = (opId: string) => !!cytoIds && cytoIds.has(String(opId));
+  const merah: CSSProperties = { color: "#DC2626", fontWeight: 800, textTransform: "uppercase" };
+  const pasienCyto = (opId: string, nama: string): ReactNode => adaCyto(opId)
+    ? <div><div>{nama}</div><div style={merah}>OPERASI CYTO</div></div>
+    : nama;
+  const ketCyto = (opId: string, teks: string): ReactNode => adaCyto(opId)
+    ? <div>{teks && <div>{teks}</div>}<div style={merah}>OPERASI CYTO</div></div>
+    : teks;
+  const barisOp = (rows: any[]): ReactNode[][] =>
+    rows.map((r: any, i: number) => [String(i + 1), r.jam, pasienCyto(r.opId, mask(r.pasien)), r.jenis, r.operator, r.anestesi, perawatSel(r.perawat)]);
+  const kepalaTabel = ["No", "Jam", "Nama Pasien", "Jenis Operasi", "Dokter Operator", "Dokter Anestesi", "Perawat"];
+  const kepalaLebar = ["5%", "8%", "17%", "20%", "14%", "14%", "22%"];
+  return (
+    <div className="kb-lembar" style={{ width: 794, boxSizing: "border-box", padding: 28, background: "#fff", color: "#111", fontFamily: "'Times New Roman',Times,serif" }}>
+      <style>{".kb-lembar table,.kb-lembar th,.kb-lembar td{font-size:15px !important;font-family:Times New Roman,Times,serif !important}"}</style>
+      <div style={{ textAlign: "center", fontWeight: 800, fontSize: 17 }}>LAPORAN KEPALA JAGA KAMAR BEDAH</div>
+      <div style={{ textAlign: "center", fontSize: 15, marginBottom: 10 }}>RS Panti Rini</div>
+      <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+        <table style={{ flex: 1, minWidth: 0, borderCollapse: "collapse" }}><tbody>
+          {baris("Tanggal", tanggalPanjang(d.tanggal), "38%")}
+          {baris("Shift", d.shiftTeks, "38%")}
+          {baris("Serah terima", L ? `${SHIFT_LABEL[L.dari]} ke ${SHIFT_LABEL[L.ke]}` : "-", "38%")}
+          {baris("Jumlah operasi", String(d.jumlah), "38%")}
+          {baris("Operasi darurat / cyto", d.adaCyto ? "Ya" : "Tidak", "38%")}
+          {baris("Total pasien", String(d.jumlah), "38%")}
+        </tbody></table>
+        <table style={{ flex: 1, minWidth: 0, borderCollapse: "collapse" }}><tbody>
+          {baris("Siaga anestesi", (d.anest || []).join(", ") || "-", "38%")}
+          {baris("Siaga anestesi cyto", (d.cyto || []).join(", ") || "-", "38%")}
+          {baris("Perawat siaga", (d.nurses || []).join(", ") || "-", "38%")}
+          {baris("Pembawa HP", d.pembawaHP || "-", "38%")}
+        </tbody></table>
+      </div>
+      {judul("OPERASI PAGI")}
+      {tabel(kepalaTabel, kepalaLebar, barisOp(d.pagi || []), 3)}
+      {judul("OPERASI SIANG")}
+      {tabel(kepalaTabel, kepalaLebar, barisOp(d.siang || []), 3)}
+      {judul("OPERASI BESOK")}
+      {tabel(["Tanggal", "Jam", "Dokter", "Nama", "Umur", "Jenis Operasi", "Keterangan"],
+        ["12%", "8%", "18%", "20%", "10%", "22%", "10%"],
+        (d.besok || []).map((r: any) => [fmtTgl(r.tanggal), r.jam, r.dokter, mask(r.pasien), r.umur, r.jenis, ketCyto(r.opId, r.keterangan)]), 3)}
+      <table style={{ width: "100%", borderCollapse: "separate", borderSpacing: 0 }}><tbody><tr>
+      <td style={{ width: "50%", verticalAlign: "top", paddingRight: 8, border: "none" }}>
+      {judul("KONDISI PERALATAN & KAMAR")}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>
+        {ALAT_BUTIR.map((b) => <tr key={b.k}><td style={{ ...td, width: "34%", fontWeight: 700 }}>{b.l}</td><td style={td}>{L ? kondTeks((L.alat || {})[b.k]) : "-"}</td></tr>)}
+        {baris("Lain-lain", L ? L.alatLain : "-")}
+        {baris("Catatan", L ? L.alatCatatan : "-")}
+      </tbody></table>
+      </td>
+      <td style={{ width: "50%", verticalAlign: "top", paddingLeft: 8, border: "none" }}>
+      {judul("STOK & BAHAN")}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>
+        {baris("Instrumen", L ? L.instrumen : "-")}
+        {baris("Implan / Bahan Habis Pakai", L ? L.implan : "-")}
+        {baris("Alkes yang dipakai", L ? L.alkesDipakai : "-")}
+        {baris("Alkes persediaan", L ? L.alkesPersediaan : "-")}
+        {baris("PA", L ? L.pa : "-")}
+        {baris("Lain-lain", L ? L.stokLain : "-")}
+        {baris("Catatan", L ? L.stokCatatan : "-")}
+      </tbody></table>
+      </td></tr></tbody></table>
+      {judul("KEJADIAN / INSIDEN / KENDALA")}
+      <table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>
+        {baris("Ada kejadian?", L ? (L.kejadian === "ya" ? "Ya" : "Tidak") : "-")}
+        {baris("Jika ada, jelaskan", L && L.kejadian === "ya" ? L.uraian : "-")}
+      </tbody></table>
+      <div style={{ display: "flex", gap: 10, marginTop: 22, fontSize: 15, textAlign: "center" }}>
+        {[["Petugas Shift Lama", L?.lama], ["Petugas Shift Baru", L?.baru], ["Mengetahui / Kepala Kamar Bedah", L?.kepala]].map(([a, b]) => (
+          <div key={String(a)} style={{ flex: 1 }}>
+            <div style={{ fontWeight: 700 }}>{a}</div>
+            <div style={{ height: 52 }} />
+            <div style={{ borderTop: "1px solid #111", paddingTop: 3 }}>Nama Jelas: <b>{b || "........................"}</b></div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function ViewLaporanKepalaJaga({ ops, roster, staff, showToast, role, privacyMode, dbxCfg }: any) {
+  const [tanggal, setTanggal] = useState<string>(() => isoLokal(new Date()));
+  const [malamAktif, setMalamAktif] = useState(false);
+  const [harian, setHarian] = useState<LaporanHarian[]>([]);
+  const [daftar, setDaftar] = useState<any[]>([]);
+  const [lihat, setLihat] = useState<any | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [segar, setSegar] = useState(0);
+  const [manual, setManual] = useState<Record<string, string>>({});
+  const [waBuka, setWaBuka] = useState(false);
+  const [waCari, setWaCari] = useState("");
+  const [waTerkirim, setWaTerkirim] = useState<string[]>([]);
+  const [waFormat, setWaFormat] = useState<"teks" | "jpg" | "pdf" | "word" | "excel">("teks");
+  const lembarRef = useRef<HTMLDivElement>(null);
+  const mask = (s: string) => maskName(s, privacyMode);
+  const cytoIds = useMemo(() => new Set<string>((ops || []).filter((o: any) => o && o.opType === "cyto").map((o: any) => String(o.id))), [ops]);
+
+  useEffect(() => {
+    let batal = false;
+    (async () => {
+      try {
+        const c = await SUPA_CLIENT.from("kamar_bedah_config").select("value").eq("key", "laporan_harian_cfg");
+        const v = c.data?.[0]?.value;
+        if (v && !batal) { const p = typeof v === "string" ? JSON.parse(v) : v; setMalamAktif(!!p?.malamAktif); }
+        const r = await SUPA_CLIENT.from("kb_laporan_harian").select("data").order("updated_at", { ascending: false });
+        if (!batal && r.data) setHarian(r.data.map((x: any) => x.data).filter(Boolean));
+        const k = await SUPA_CLIENT.from(TABEL).select("data").order("updated_at", { ascending: false });
+        if (!batal && k.data) setDaftar(k.data.map((x: any) => x.data).filter(Boolean));
+      } catch { /* offline: bagian bawah diisi "-" */ }
+    })();
+    return () => { batal = true; };
+  }, [tanggal, segar]);
+
+  const peta = useMemo(() => {
+    const m: Record<string, any> = {};
+    (ops || []).forEach((o: any) => { if (o) m[String(o.id)] = o; });
+    return m;
+  }, [ops]);
+  const pagi = useMemo(() => susunRencana(ops, tanggal, "pagi", malamAktif), [ops, tanggal, malamAktif]);
+  const siang = useMemo(() => susunRencana(ops, tanggal, "siang", malamAktif), [ops, tanggal, malamAktif]);
+  const besok = useMemo(() => susunKandidat(ops, tanggal), [ops, tanggal]);
+  const opsHari = useMemo(() => (ops || []).filter((o: any) => o && o.date === tanggal && o.status !== "batal"), [ops, tanggal]);
+  const rs: any = (roster || []).find((r: any) => r && r.date === tanggal);
+  const v1: LaporanHarian | null = useMemo(() => {
+    const list = harian.filter((l) => l.tanggal === tanggal);
+    if (!list.length) return null;
+    return [...list].sort((a, b) => SHIFT_URUT.indexOf(b.shift) - SHIFT_URUT.indexOf(a.shift))[0];
+  }, [harian, tanggal]);
+
+  const perawat = (id: string): string[] => {
+    const o = peta[id];
+    if (!o) return [];
+    const pasang: [string, any][] = [["Asisten", o.assistantNurse], ["Instrumen", o.circulatingNurse], ["Anestesi", o.anesthesiaNurse], ["Onloop", o.onloopNurse], ["RR/Katim", o.rrKatim]];
+    return pasang.filter(([, v]) => String(v || "").trim()).map(([k, v]) => `${k}: ${String(v).trim()}`);
+  };
+
+    const pecah = (t: string): string[] => t.split(/[,\n]/).map((x) => x.trim()).filter(Boolean);
+  const mOk = manual.tgl === tanggal;
+  const autoSiaga = {
+    anest: rs ? daftarDari(rs.anestJagaList, rs.anestJaga) : [],
+    cyto: rs ? daftarDari(rs.anestCytoList, rs.anestCyto) : [],
+    nurses: rs ? (rs.nurses || []).map((x: any) => String(x || "").trim()).filter(Boolean) : [],
+    hp: rs ? String(rs.pembawaHP || "").trim() : "",
+  };
+  const nilaiSiaga = (k: "anest" | "cyto" | "nurses" | "hp"): string => (mOk && manual[k] !== undefined ? manual[k] : k === "hp" ? autoSiaga.hp : (autoSiaga[k] as string[]).join(", "));
+  const ubahSiaga = (k: string, v: string) => setManual((p) => ({ ...(p.tgl === tanggal ? p : { tgl: tanggal }), [k]: v }));
+  const live: any = {
+    id: "kj_" + tanggal,
+    tanggal,
+    shiftTeks: malamAktif ? "Pagi, Siang, Malam" : "Pagi, Siang",
+    jumlah: opsHari.length,
+    adaCyto: opsHari.some((o: any) => o.opType === "cyto"),
+    anest: mOk && manual.anest !== undefined ? pecah(manual.anest) : autoSiaga.anest,
+    cyto: mOk && manual.cyto !== undefined ? pecah(manual.cyto) : autoSiaga.cyto,
+    nurses: mOk && manual.nurses !== undefined ? pecah(manual.nurses) : autoSiaga.nurses,
+    pembawaHP: mOk && manual.hp !== undefined ? manual.hp.trim() : autoSiaga.hp,
+    pagi: pagi.map((r: any) => ({ ...r, perawat: perawat(r.opId) })),
+    siang: siang.map((r: any) => ({ ...r, perawat: perawat(r.opId) })),
+    besok: besok.map((r: any) => ({ ...r })),
+    v1,
+  };
+  const tampil: any = lihat || live;
+
+  const ubahTanggal = (v: string) => { if (v) { setLihat(null); setTanggal(v); } };
+
+  const simpan = async () => {
+    if (lihat) return;
+    if (daftar.some((x) => x.id === live.id) && !window.confirm(`Laporan ${fmtTgl(live.tanggal)} sudah tersimpan. Timpa dengan data terbaru?`)) return;
+    setBusy(true);
+    const nowIso = new Date().toISOString();
+    const snap = { ...live, updated_at: nowIso };
+    let ok = false;
+    try {
+      const { error } = await SUPA_CLIENT.from(TABEL).upsert({ id: snap.id, data: snap, updated_at: nowIso }, { onConflict: "id" });
+      if (error) showToast("Gagal menyimpan ke server: " + (error.message || "error"), C.d);
+      else { ok = true; showToast("Laporan kepala jaga tersimpan", C.s); }
+    } catch (e: any) { showToast("Gagal menyimpan: " + (e?.message || "error"), C.d); }
+    if (ok) {
+      setDaftar((x) => [snap, ...x.filter((r) => r.id !== snap.id)]);
+      try {
+        const folder = (dbxCfg?.path || "/kamarbedah/").replace(/[^/]+$/, "");
+        const buf = await buatWorkbookKepalaJaga([snap], { cytoIds }).xlsx.writeBuffer();
+        const d = await dropboxUploadBytes(`${folder}LaporanKepalaJaga_${snap.tanggal}.xlsx`, buf as unknown as ArrayBuffer);
+        if (!d?.ok) showToast("Excel ke Dropbox gagal: " + (d?.msg || "error"), C.w);
+      } catch { showToast("Excel ke Dropbox gagal", C.w); }
+      try {
+        AmbilLogMedis("LAPORAN_HARIAN", "Kepala Jaga", "SIMPAN_LAPORAN_KEPALA_JAGA",
+          `Laporan kepala jaga ${snap.tanggal} disimpan`, { id: snap.id, jumlahOperasi: snap.jumlah });
+      } catch { /* abaikan */ }
+    }
+    setBusy(false);
+  };
+
+  const hapus = async (l: any) => {
+    if (!window.confirm(`Hapus laporan kepala jaga ${fmtTgl(l.tanggal)}?`)) return;
+    try {
+      const { error } = await SUPA_CLIENT.from(TABEL).delete().eq("id", l.id);
+      if (error) { showToast("Gagal menghapus: " + (error.message || "error"), C.d); return; }
+    } catch (e: any) { showToast("Gagal menghapus: " + (e?.message || "error"), C.d); return; }
+    setDaftar((x) => x.filter((r) => r.id !== l.id));
+    if (lihat && lihat.id === l.id) setLihat(null);
+    showToast("Laporan dihapus", C.s);
+  };
+
+  const cetak = () => {
+    const el = lembarRef.current;
+    if (!el) { showToast("Lembar belum siap dicetak", C.w); return; }
+    const ifr = document.createElement("iframe");
+    ifr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+    document.body.appendChild(ifr);
+    const w = ifr.contentWindow;
+    if (!w) { ifr.remove(); return; }
+    w.document.open();
+    w.document.write("<!doctype html><html><head><meta charset='utf-8'><title>Laporan Kepala Jaga</title><style>@page{size:A4;margin:6mm}body{margin:0}.kb-lembar{zoom:0.94}</style></head><body>" + el.innerHTML + "</body></html>");
+    w.document.close();
+    setTimeout(() => { w.focus(); w.print(); setTimeout(() => ifr.remove(), 3000); }, 400);
+  };
+  const ambilCanvas = async (skala = 2) => {
+    const el = lembarRef.current;
+    if (!el) throw new Error("Lembar belum siap");
+    return html2canvas(el, { backgroundColor: "#ffffff", scale: skala });
+  };
+  const namaFile = (ext: string) => `LaporanKepalaJaga_${tampil.tanggal}.${ext}`;
+  const unduhJpg = async () => {
+    setBusy(true);
+    try {
+      const cv = await ambilCanvas(3);
+      const a = document.createElement("a");
+      a.href = cv.toDataURL("image/jpeg", 0.95); a.download = namaFile("jpg"); a.click();
+      showToast("JPG diunduh", C.s);
+    } catch (e: any) { showToast("Gagal membuat JPG: " + (e?.message || "error"), C.d); }
+    setBusy(false);
+  };
+  const unduhPdf = async () => {
+    setBusy(true);
+    try {
+      const cv = await ambilCanvas();
+      const PW = 595.28; const PH = 841.89;
+      const tinggiHal = Math.floor((cv.width * PH) / PW);
+      const hal: { jpeg: Uint8Array; w: number; h: number }[] = [];
+      for (let y = 0; y < cv.height; y += tinggiHal) {
+        const h = Math.min(tinggiHal, cv.height - y);
+        const part = document.createElement("canvas");
+        part.width = cv.width; part.height = h;
+        const ctx = part.getContext("2d");
+        if (!ctx) throw new Error("Canvas tidak tersedia");
+        ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, part.width, h);
+        ctx.drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h);
+        const bin = atob(part.toDataURL("image/jpeg", 0.92).split(",")[1]);
+        const arr = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        hal.push({ jpeg: arr, w: part.width, h });
+      }
+      const url = URL.createObjectURL(buatPdfDariJpeg(hal));
+      const a = document.createElement("a");
+      a.href = url; a.download = namaFile("pdf"); a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      showToast("PDF diunduh", C.s);
+    } catch (e: any) { showToast("Gagal membuat PDF: " + (e?.message || "error"), C.d); }
+    setBusy(false);
+  };
+  const salinTeks = async () => {
+    try { await navigator.clipboard.writeText(buatTeks(tampil, mask)); showToast("Teks laporan disalin", C.s); }
+    catch { showToast("Gagal menyalin teks", C.w); }
+  };
+  const labelStaf = (s: any): string => (s.type === "surgeon" ? "Dokter bedah" : s.type === "anesthesiologist" ? "Dokter anestesi" : "Perawat");
+  const daftarWa = (): any[] => {
+    const q = waCari.trim().toLowerCase();
+    return (staff || [])
+      .filter((s: any) => s && s.name && String(s.phone || "").trim() && (!q || String(s.name).toLowerCase().includes(q)))
+      .sort((a: any, b: any) => String(a.name).localeCompare(String(b.name)));
+  };
+  const kirimWa = (s: any) => {
+    const ph = normalizePhone62(String(s.phone));
+    window.open("https://wa.me/" + ph + "?text=" + encodeURIComponent(buatTeks(tampil, mask)), "_blank");
+    setWaTerkirim((x) => (x.includes(String(s.id)) ? x : [...x, String(s.id)]));
+  };
+  const buatFile = async (fmt: string): Promise<{ blob: Blob; nama: string }> => {
+    if (fmt === "word") {
+      const el = lembarRef.current;
+      if (!el) throw new Error("Lembar belum siap");
+      return { blob: elementToWordBlob(el), nama: namaFile("doc") };
+    }
+    if (fmt === "excel") {
+      const buf = await buatWorkbookKepalaJaga([tampil], { cytoIds }).xlsx.writeBuffer();
+      return { blob: new Blob([buf as unknown as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), nama: namaFile("xlsx") };
+    }
+    const cv = await ambilCanvas(fmt === "jpg" ? 3 : 2);
+    if (fmt === "jpg") {
+      const blob = await new Promise<Blob | null>((res) => cv.toBlob((b) => res(b), "image/jpeg", 0.95));
+      if (!blob) throw new Error("Gagal membuat JPG");
+      return { blob, nama: namaFile("jpg") };
+    }
+    const PW = 595.28; const PH = 841.89;
+    const tinggiHal = Math.floor((cv.width * PH) / PW);
+    const hal: { jpeg: Uint8Array; w: number; h: number }[] = [];
+    for (let y = 0; y < cv.height; y += tinggiHal) {
+      const h = Math.min(tinggiHal, cv.height - y);
+      const part = document.createElement("canvas");
+      part.width = cv.width; part.height = h;
+      const ctx = part.getContext("2d");
+      if (!ctx) throw new Error("Canvas tidak tersedia");
+      ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, part.width, h);
+      ctx.drawImage(cv, 0, y, cv.width, h, 0, 0, cv.width, h);
+      const bin = atob(part.toDataURL("image/jpeg", 0.92).split(",")[1]);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      hal.push({ jpeg: arr, w: part.width, h });
+    }
+    return { blob: buatPdfDariJpeg(hal), nama: namaFile("pdf") };
+  };
+  const unduhBlob = (blob: Blob, nama: string) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = nama; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  };
+  const kirimWaPilihan = async (s: any | null) => {
+    if (waFormat === "teks") { if (s) kirimWa(s); else kirimWaBebas(); return; }
+    const jendela = window.open("", "_blank");
+    setBusy(true);
+    try {
+      const { blob, nama } = await buatFile(waFormat);
+      unduhBlob(blob, nama);
+      const pesan = "Laporan Kepala Jaga Kamar Bedah " + fmtTgl(tampil.tanggal) + " (file " + nama + " terlampir)";
+      const link = "https://wa.me/" + (s ? normalizePhone62(String(s.phone)) : "") + "?text=" + encodeURIComponent(pesan);
+      if (jendela) jendela.location.href = link; else window.open(link, "_blank");
+      if (s) setWaTerkirim((x) => (x.includes(String(s.id)) ? x : [...x, String(s.id)]));
+      showToast("File diunduh. Lampirkan " + nama + " di chat WhatsApp", C.s);
+    } catch (e: any) {
+      if (jendela) jendela.close();
+      showToast("Gagal menyiapkan file: " + (e?.message || "error"), C.d);
+    }
+    setBusy(false);
+  };
+  const bagikanFile = async () => {
+    if (waFormat === "teks") return;
+    setBusy(true);
+    try {
+      const { blob, nama } = await buatFile(waFormat);
+      const file = new File([blob], nama, { type: blob.type || "application/octet-stream" });
+      const nav: any = navigator;
+      const pesan = "Laporan Kepala Jaga Kamar Bedah " + fmtTgl(tampil.tanggal);
+      if (nav.canShare && nav.canShare({ files: [file] })) {
+        await nav.share({ files: [file], text: pesan, title: pesan });
+      } else {
+        unduhBlob(blob, nama);
+        showToast("Perangkat ini belum mendukung bagikan file langsung. File diunduh, lampirkan manual di WhatsApp.", C.w);
+      }
+    } catch (e: any) {
+      if (e?.name !== "AbortError") showToast("Gagal membagikan file: " + (e?.message || "error"), C.d);
+    }
+    setBusy(false);
+  };
+  const kirimWaBebas = () => {
+    window.open("https://wa.me/?text=" + encodeURIComponent(buatTeks(tampil, mask)), "_blank");
+  };
+  const unduhWord = () => {
+    const el = lembarRef.current;
+    if (!el) { showToast("Lembar belum siap", C.w); return; }
+    downloadElementAsWord(el, namaFile("doc"));
+    showToast("Word diunduh", C.s);
+  };
+  const unduhExcel = () => {
+    buatWorkbookKepalaJaga([tampil], { cytoIds }).xlsx.writeBuffer().then((buf) => {
+      const url = URL.createObjectURL(new Blob([buf as unknown as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = namaFile("xlsx"); a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      showToast("Excel diunduh", C.s);
+    }).catch((e) => showToast("Gagal membuat Excel: " + ((e as any)?.message || "error"), C.d));
+  };
+
+  const aksiRef = useRef<any>({});
+  aksiRef.current = { unduhPdf, unduhWord };
+  const itemRiwayat = daftar.map((l: any) => ({ id: String(l.id), tanggal: String(l.tanggal), ket: l.jumlah + " operasi", data: l }));
+  const unduhXlsxKJ = (list: any[], nama: string) => {
+    buatWorkbookKepalaJaga(list, { cytoIds }).xlsx.writeBuffer()
+      .then((buf) => { unduhBlob(new Blob([buf as unknown as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), nama); showToast("Excel diunduh", C.s); })
+      .catch((e) => showToast("Gagal membuat Excel: " + ((e as any)?.message || "error"), C.d));
+  };
+  const unduhRiwayat = (it: any, fmt: "excel" | "word" | "pdf") => {
+    const l = it.data;
+    if (fmt === "excel") { unduhXlsxKJ([l], "LaporanKepalaJaga_" + l.tanggal + ".xlsx"); return; }
+    setLihat(l);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    setTimeout(() => { if (fmt === "pdf") aksiRef.current.unduhPdf(); else aksiRef.current.unduhWord(); }, 900);
+  };
+  const excelBulan = (list: any[], bulan: string) => {
+    unduhXlsxKJ(list.map((x: any) => x.data), "LaporanKepalaJaga_" + bulan + ".xlsx");
+  };
+
+  return (
+    <div className="kb-lap-2kol" style={{ paddingBottom: 24 }}>
+      <div className="kb-lap-kiri">
+      <Card>
+        <SH label="Laporan Kepala Jaga" />
+        <LF label="Tanggal laporan">
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            <input style={iS} type="date" value={tampil.tanggal} onChange={(e) => ubahTanggal(e.target.value)} />
+            <Btn sm outline onClick={() => setSegar((n) => n + 1)} disabled={busy}>↻ Muat ulang</Btn>
+          </div>
+        </LF>
+        {lihat
+          ? <div style={{ fontSize: 13, fontWeight: 700, color: "#166534", background: "#DCFCE7", borderRadius: 10, padding: "8px 12px", marginTop: 8 }}>
+              <IkCek size={14} strokeWidth={2.8} style={{verticalAlign:"-2px",marginRight:5}}/>Menampilkan salinan tersimpan ({fmtTgl(lihat.tanggal)}). Data hari ini tidak dipakai.
+            </div>
+          : <>
+              {!rs && <div style={{ fontSize: 12, color: C.w, marginTop: 6 }}><IkPeringatan size={13} strokeWidth={2.4} style={{verticalAlign:"-2px",marginRight:5}}/>Belum ada jadwal siaga untuk tanggal ini. Bagian siaga di lembar kosong.</div>}
+              <div style={{ fontSize: 12, color: C.tL, marginTop: 6 }}>
+                {v1
+                  ? `Bagian bawah (peralatan, stok, kejadian, tanda tangan) diambil dari Laporan Harian OK ${SHIFT_LABEL[v1.shift]} tanggal ini.`
+                  : "Belum ada Laporan Harian OK untuk tanggal ini. Bagian bawah diisi tanda “-”."}
+              </div>
+            </>}
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+          {!lihat && (
+            <div style={{ flexBasis: "100%", border: "1px solid " + C.b, borderRadius: 10, padding: 10 }}>
+              <div style={{ fontWeight: 700, marginBottom: 6 }}><IkEdit size={14} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:5}}/>Siaga dan Pembawa HP (isi manual bila ada perubahan)</div>
+              {([["anest", "Siaga anestesi"], ["cyto", "Siaga anestesi cyto"], ["nurses", "Perawat siaga"], ["hp", "Pembawa HP"]] as const).map(([k, l]) => (
+                <div key={k} style={{ marginBottom: 6 }}>
+                  <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 2 }}>{l}</div>
+                  <input style={iS} value={nilaiSiaga(k)} onChange={(e) => ubahSiaga(k, e.target.value)} placeholder={k === "hp" ? "Nama pembawa HP" : "Pisahkan nama dengan koma"} />
+                </div>
+              ))}
+              <Btn sm outline onClick={() => setManual({})}>↺ Kembalikan ke jadwal</Btn>
+            </div>
+          )}
+          {!lihat && (() => {
+            const sudah = daftar.some((x) => x.id === live.id);
+            return (
+              <div style={{ flexBasis: "100%" }}>
+                {sudah
+                  ? <div style={{ fontSize: 14, fontWeight: 700, color: "#166534", background: "#DCFCE7", borderRadius: 10, padding: "10px 12px", marginBottom: 8 }}>
+                      <IkCek size={15} strokeWidth={2.8} style={{verticalAlign:"-2px",marginRight:6}}/>Laporan tanggal ini sudah tersimpan. Jika ada perubahan operasi atau jadwal, klik SIMPAN lagi untuk memperbarui.
+                    </div>
+                  : <div style={{ fontSize: 20, fontWeight: 800, color: "#fff", background: "#DC2626", borderRadius: 10, padding: "14px 12px", marginBottom: 8, textAlign: "center", lineHeight: 1.4 }}>
+                      <IkPeringatan size={15} strokeWidth={2.6} style={{verticalAlign:"-2px",marginRight:6}}/>HARAP KLIK SIMPAN! Laporan belum tersimpan.
+                    </div>}
+                <button type="button" onClick={simpan} disabled={busy}
+                  style={{ width: "100%", fontSize: 20, fontWeight: 800, padding: "16px 12px", borderRadius: 12, border: "none", cursor: busy ? "default" : "pointer", opacity: busy ? 0.6 : 1, color: "#fff", background: sudah ? "#16A34A" : "#DC2626" }}>
+                  {busy ? "Menyimpan..." : <><IkSimpan size={16} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>{sudah ? "SIMPAN ULANG" : "SIMPAN LAPORAN"}</>}
+                </button>
+              </div>
+            );
+          })()}
+          <Btn outline onClick={cetak} disabled={busy}><IkPrinter size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Print</Btn>
+          <Btn outline onClick={unduhPdf} disabled={busy}>⬇ PDF</Btn>
+          <Btn outline onClick={unduhJpg} disabled={busy}>⬇ JPG</Btn>
+          <Btn outline onClick={salinTeks} disabled={busy}><IkSalin size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Salin teks</Btn>
+          <Btn outline onClick={unduhExcel} disabled={busy}>⬇ Excel</Btn>
+          <Btn outline onClick={unduhWord} disabled={busy}>⬇ Word</Btn>
+          {lihat && <Btn outline onClick={() => setLihat(null)} disabled={busy}><IkX size={15} strokeWidth={2.4} style={{verticalAlign:"-2px",marginRight:5}}/>Tutup</Btn>}
+        </div>
+      </Card>
+
+      <div style={{ overflowX: "auto", marginTop: 12, background: "#E5E7EB", padding: 8, borderRadius: 10 }}>
+        <div ref={lembarRef} style={{ width: 794 }}><Lembar2 d={tampil} mask={mask} cytoIds={cytoIds} /></div>
+      </div>
+
+      </div>
+      <div className="kb-lap-kanan">
+      <RiwayatBulanan judul="Riwayat tersimpan per bulan" items={itemRiwayat} role={role} sibuk={busy}
+        kosongTeks="Belum ada laporan kepala jaga tersimpan di bulan ini."
+        onBuka={(it: any) => { setLihat(it.data); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+        onUnduh={unduhRiwayat}
+        onHapus={(it: any) => hapus(it.data)}
+        onExcelBulan={excelBulan} />
+      </div>
+    </div>
+  );
+}
+
+/* Tab Laporan Harian OK: hanya Laporan Harian OK.
+   Laporan Kepala Jaga sudah dipindah ke tab Laporan (lihat LaporanPilihTab di bawah). */
+export function LaporanOKTab(props: any) {
+  return (
+    <div>
+      <ViewLaporanHarian {...props} />
+    </div>
+  );
+}
+
+/* Pemilih di tab Laporan: Laporan Tertulis (form yang sudah ada, dikirim lewat prop "tertulis")
+   atau Laporan Kepala Jaga (Gambar / Dokumen). Kedua tampilan tetap terpasang (hanya disembunyikan)
+   supaya isian yang belum disimpan tidak hilang saat berpindah. */
+export function LaporanPilihTab(props: any) {
+  const { tertulis, ...sisa } = props;
+  const [v, setV] = useState<"tulis" | "kj" | null>(null);
+  const kartu = { display: "flex", alignItems: "center", gap: 16, width: "100%", minHeight: 110, padding: "20px 22px", borderRadius: 18, border: "none", color: "#fff", cursor: "pointer", textAlign: "left", fontFamily: "inherit" } as const;
+  return (
+    <div>
+      {v === null ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 14, marginBottom: 14 }}>
+          <button type="button" onClick={() => setV("tulis")} style={{ ...kartu, background: "linear-gradient(135deg,#0EA5E9,#0369A1)", boxShadow: "0 6px 18px rgba(3,105,161,0.30)" }}>
+            <IkonTulis size={38} strokeWidth={2.2} />
+            <span style={{ fontSize: 21, fontWeight: 900, lineHeight: 1.25 }}>Laporan Tertulis</span>
+          </button>
+          <button type="button" onClick={() => setV("kj")} style={{ ...kartu, background: "linear-gradient(135deg,#F97316,#C2410C)", boxShadow: "0 6px 18px rgba(194,65,12,0.30)" }}>
+            <IkonGambar size={38} strokeWidth={2.2} />
+            <span style={{ fontSize: 21, fontWeight: 900, lineHeight: 1.25 }}>Laporan Kepala Jaga (Gambar / Dokumen)</span>
+          </button>
+        </div>
+      ) : (
+        <div style={{ marginBottom: 10 }}>
+          <Btn outline onClick={() => setV(null)}>{"\u2190"} Ganti pilihan</Btn>
+        </div>
+      )}
+      <div style={{ display: v === "tulis" ? "block" : "none" }}>{tertulis}</div>
+      <div style={{ display: v === "kj" ? "block" : "none" }}><ViewLaporanKepalaJaga {...sisa} /></div>
+    </div>
+  );
+}
+
+##### src/utils/laporan-harian-excel.ts
+/* Excel Laporan Harian OK mengikuti preview: satu sheet per laporan, Times New Roman 14. */
+import ExcelJS from "exceljs";
+import { ALAT_BUTIR, SHIFT_LABEL, fmtTgl, tanggalPanjang, rencanaHariPenuh, urutLaporanTurun, judulKandidat, KOSONG_OPERASI } from "./laporan-harian";
+import type { LaporanHarian } from "./laporan-harian";
+
+const NAMA = "Times New Roman";
+const W = [14, 9, 24, 24, 24, 10, 14, 30, 20, 26];
+const N = W.length;
+const LEBAR_NILAI = W.slice(3).reduce((a, b) => a + b, 0);
+const TIPIS: Partial<ExcelJS.Borders> = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } };
+const ABU: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEEEEEE" } };
+const sx = (v: string): string => (/^[=+\-@\t\r]/.test(v) ? "'" + v : v);
+const t = (v: unknown): string => sx(String(v ?? ""));
+const font = (bold = false, size = 14): Partial<ExcelJS.Font> => ({ name: NAMA, size, bold });
+const kond = (v: string): string => (v === "baik" ? "Baik" : v === "tidak" ? "Tidak baik" : "-");
+
+function tinggi(teks: string[], lebar: number[]): number {
+  let baris = 1;
+  teks.forEach((s, i) => {
+    const per = Math.max(4, Math.floor((lebar[i] || 10) * 0.85));
+    const n = s.split("\n").reduce((a, p) => a + Math.max(1, Math.ceil(p.length / per)), 0);
+    baris = Math.max(baris, n);
+  });
+  return Math.max(22, baris * 19);
+}
+
+function judul(ws: ExcelJS.Worksheet, teks: string, besar = false): void {
+  const r = ws.addRow([teks]);
+  ws.mergeCells(r.number, 1, r.number, N);
+  const c = r.getCell(1);
+  c.font = font(true, besar ? 16 : 14);
+  c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+  r.height = 24;
+}
+
+function bagian(ws: ExcelJS.Worksheet, teks: string): void {
+  ws.addRow([]);
+  const r = ws.addRow([teks]);
+  ws.mergeCells(r.number, 1, r.number, N);
+  for (let i = 1; i <= N; i++) { r.getCell(i).border = TIPIS; r.getCell(i).fill = ABU; }
+  const c = r.getCell(1);
+  c.font = font(true);
+  c.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
+  r.height = 24;
+}
+
+function kv(ws: ExcelJS.Worksheet, label: string, nilai: unknown): void {
+  const isi = t(nilai);
+  const r = ws.addRow([label]);
+  ws.mergeCells(r.number, 1, r.number, 3);
+  ws.mergeCells(r.number, 4, r.number, N);
+  r.getCell(4).value = isi;
+  for (let i = 1; i <= N; i++) r.getCell(i).border = TIPIS;
+  r.getCell(1).font = font(true);
+  r.getCell(4).font = font();
+  r.getCell(1).alignment = { vertical: "middle", wrapText: true };
+  r.getCell(4).alignment = { vertical: "middle", wrapText: true };
+  r.height = tinggi([isi], [LEBAR_NILAI]);
+}
+
+function tabel(ws: ExcelJS.Worksheet, head: string[], rows: unknown[][], minimal: number): void {
+  const h = ws.addRow(head);
+  h.height = 24;
+  h.eachCell({ includeEmpty: true }, (c) => {
+    c.font = font(true);
+    c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    c.border = TIPIS;
+    c.fill = ABU;
+  });
+  if (!rows.length) {
+    const k = ws.addRow([KOSONG_OPERASI]);
+    ws.mergeCells(k.number, 1, k.number, N);
+    for (let i = 1; i <= N; i++) k.getCell(i).border = TIPIS;
+    k.getCell(1).font = { name: NAMA, size: 14, italic: true };
+    k.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
+    k.height = 24;
+    return;
+  }
+  const total = Math.max(minimal, rows.length);
+  for (let i = 0; i < total; i++) {
+    const nilai: string[] = rows[i] ? rows[i].map(t) : head.map(() => "");
+    const r = ws.addRow(nilai);
+    r.height = tinggi(nilai, W);
+    r.eachCell({ includeEmpty: true }, (c) => {
+      c.font = font();
+      c.alignment = { vertical: "middle", wrapText: true };
+      c.border = TIPIS;
+    });
+  }
+}
+
+export interface InfoExcel { cytoIds?: Set<string>; perawatMap?: Record<string, string[]>; }
+
+/* Tandai baris cyto: teks "OPERASI CYTO" huruf besar, tebal, merah di kolom yang diberikan. */
+function tandaiCyto(ws: ExcelJS.Worksheet, barisAwal: number, flags: boolean[], kolom: number): void {
+  flags.forEach((cyto, i) => {
+    if (!cyto) return;
+    const c = ws.getCell(barisAwal + i, kolom);
+    const teks = String(c.value ?? "");
+    c.value = { richText: [
+      ...(teks ? [{ text: teks + "\n", font: font() }] : []),
+      { text: "OPERASI CYTO", font: { name: NAMA, size: 14, bold: true, color: { argb: "FFDC2626" } } },
+    ] };
+    const r = ws.getRow(barisAwal + i);
+    r.height = Math.max(Number(r.height) || 22, 22) + 19;
+  });
+}
+
+function tambahSheet(wb: ExcelJS.Workbook, l: LaporanHarian, nama: string, info?: InfoExcel): void {
+  const ws = wb.addWorksheet(nama, { pageSetup: { orientation: "landscape", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+  ws.columns = W.map((w) => ({ width: w }));
+  judul(ws, "LAPORAN HARIAN KAMAR BEDAH", true);
+  judul(ws, "RS Panti Rini");
+  ws.addRow([]);
+  kv(ws, "Tanggal", tanggalPanjang(l.tanggal));
+  kv(ws, "Shift", SHIFT_LABEL[l.shift]);
+  kv(ws, "Serah terima", `${SHIFT_LABEL[l.dari]} ke ${SHIFT_LABEL[l.ke]}`);
+  kv(ws, "Jumlah operasi", l.jumlahOperasi);
+  kv(ws, "Operasi darurat / cyto", l.adaCyto === "ya" ? "Ya" : "Tidak");
+  kv(ws, "Total pasien", l.totalPasien);
+
+  bagian(ws, "JADWAL OPERASI");
+  const awalJ = ws.rowCount;
+  tabel(ws, ["No", "Jam", "Nama Pasien", "Jenis Operasi", "Dokter Operator", "Dokter Anestesi", "Perawat", "Status", "Catatan"],
+    l.jadwal.map((r, i) => [String(i + 1), r.jam, r.pasien, r.jenis, r.operator, r.anestesi, ((info && info.perawatMap && info.perawatMap[String(r.opId)]) || []).join("\n"), r.status, r.catatan]), 10);
+  tandaiCyto(ws, awalJ + 2, l.jadwal.map((r) => !!r.cyto || !!(info && info.cytoIds && info.cytoIds.has(String(r.opId)))), 9);
+
+  bagian(ws, `RENCANA OPERASI — ${rencanaHariPenuh(l.dari, l.ke) ? "Semua operasi besok" : SHIFT_LABEL[l.ke]}, ${tanggalPanjang(l.tanggalRencana)}`);
+  const awalR = ws.rowCount;
+  tabel(ws, ["Tanggal", "Jam", "Dokter Operator", "Dokter Anestesi", "Nama", "Umur", "Kamar", "Jenis Operasi", "Alkes", "Keterangan"],
+    l.rencana.map((r) => [fmtTgl(r.tanggal), r.jam, r.operator, r.anestesi, r.pasien, r.umur, r.kamar, r.jenis, r.alkes, r.keterangan]), 4);
+  tandaiCyto(ws, awalR + 2, l.rencana.map((r) => !!(info && info.cytoIds && info.cytoIds.has(String(r.opId)))), 10);
+
+  bagian(ws, judulKandidat(l));
+  const awalK = ws.rowCount;
+  tabel(ws, ["Tanggal", "Jam", "Dokter", "Nama", "Umur", "Jenis Operasi", "Keterangan"],
+    l.kandidat.map((r) => [fmtTgl(r.tanggal), r.jam, r.dokter, r.pasien, r.umur, r.jenis, r.keterangan]), 3);
+  tandaiCyto(ws, awalK + 2, l.kandidat.map((r) => !!(info && info.cytoIds && info.cytoIds.has(String(r.opId)))), 7);
+
+  bagian(ws, "KONDISI PERALATAN & KAMAR");
+  ALAT_BUTIR.forEach((b) => kv(ws, b.l, kond(l.alat[b.k])));
+  kv(ws, "Lain-lain", l.alatLain);
+  kv(ws, "Catatan", l.alatCatatan);
+
+  bagian(ws, "STOK & BAHAN");
+  kv(ws, "Instrumen", l.instrumen);
+  kv(ws, "Implan / Bahan Habis Pakai", l.implan);
+  kv(ws, "Alkes yang dipakai", l.alkesDipakai);
+  kv(ws, "Alkes persediaan", l.alkesPersediaan);
+  kv(ws, "PA", l.pa);
+  kv(ws, "Lain-lain", l.stokLain);
+  kv(ws, "Catatan", l.stokCatatan);
+
+  bagian(ws, "KEJADIAN / INSIDEN / KENDALA");
+  kv(ws, "Ada kejadian?", l.kejadian === "ya" ? "Ya" : "Tidak");
+  kv(ws, "Jika ada, jelaskan", l.kejadian === "ya" ? l.uraian : "-");
+
+  ws.addRow([]);
+  const r1 = ws.addRow([]);
+  const r2 = ws.addRow([]);
+  const r3 = ws.addRow([]);
+  r2.height = 56;
+  const blok: [string, string, number, number][] = [
+    ["Petugas Shift Lama", l.lama, 1, 3], ["Petugas Shift Baru", l.baru, 4, 7], ["Mengetahui / Kepala Kamar Bedah", l.kepala, 8, 10],
+  ];
+  blok.forEach(([jdl, nm, c1, c2]) => {
+    [r1, r2, r3].forEach((r) => ws.mergeCells(r.number, c1, r.number, c2));
+    const a = r1.getCell(c1);
+    a.value = jdl; a.font = font(true); a.alignment = { horizontal: "center", vertical: "middle" };
+    const c = r3.getCell(c1);
+    c.value = "Nama Jelas: " + (t(nm) || "........................");
+    c.font = font(true); c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    c.border = { top: { style: "thin" } };
+  });
+}
+
+export function buatWorkbookLaporanLengkap(list: LaporanHarian[], info?: InfoExcel): ExcelJS.Workbook {
+  const wb = new ExcelJS.Workbook();
+  const urut = [...list].sort((a, b) => -urutLaporanTurun(a, b));
+  if (!urut.length) {
+    const ws = wb.addWorksheet("Laporan");
+    ws.addRow(["Belum ada laporan harian"]).getCell(1).font = font(true);
+    return wb;
+  }
+  const dipakai = new Set<string>();
+  urut.forEach((l) => {
+    const dasar = `${fmtTgl(l.tanggal)} ${SHIFT_LABEL[l.shift]}`;
+    let nama = dasar.slice(0, 31);
+    let n = 2;
+    while (dipakai.has(nama.toLowerCase())) nama = `${dasar} (${n++})`.slice(0, 31);
+    dipakai.add(nama.toLowerCase());
+    tambahSheet(wb, l, nama, info);
+  });
+  return wb;
+}
+##### src/utils/laporan-kepala-jaga-excel.ts
+/* Excel Laporan Kepala Jaga (Versi 2): satu sheet per laporan, Times New Roman 14. */
+import ExcelJS from "exceljs";
+import { ALAT_BUTIR, SHIFT_LABEL, fmtTgl, tanggalPanjang, KOSONG_OPERASI } from "./laporan-harian";
+import type { LaporanHarian } from "./laporan-harian";
+
+const NAMA = "Times New Roman";
+const W = [12, 9, 24, 26, 22, 22, 34];
+const N = W.length;
+const LEBAR_NILAI = W.slice(3).reduce((a, b) => a + b, 0);
+const TIPIS: Partial<ExcelJS.Borders> = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } };
+const ABU: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEEEEEE" } };
+const sx = (v: string): string => (/^[=+\-@\t\r]/.test(v) ? "'" + v : v);
+const t = (v: unknown): string => sx(String(v ?? ""));
+const font = (bold = false, size = 14): Partial<ExcelJS.Font> => ({ name: NAMA, size, bold });
+const kond = (v: string): string => (v === "baik" ? "Baik" : v === "tidak" ? "Tidak baik" : "-");
+
+function tinggi(teks: string[], lebar: number[]): number {
+  let baris = 1;
+  teks.forEach((s, i) => {
+    const per = Math.max(4, Math.floor((lebar[i] || 10) * 0.85));
+    const n = s.split("\n").reduce((a, p) => a + Math.max(1, Math.ceil(p.length / per)), 0);
+    baris = Math.max(baris, n);
+  });
+  return Math.max(22, baris * 19);
+}
+
+function judul(ws: ExcelJS.Worksheet, teks: string, besar = false): void {
+  const r = ws.addRow([teks]);
+  ws.mergeCells(r.number, 1, r.number, N);
+  const c = r.getCell(1);
+  c.font = font(true, besar ? 16 : 14);
+  c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+  r.height = 24;
+}
+
+function bagian(ws: ExcelJS.Worksheet, teks: string): void {
+  ws.addRow([]);
+  const r = ws.addRow([teks]);
+  ws.mergeCells(r.number, 1, r.number, N);
+  for (let i = 1; i <= N; i++) { r.getCell(i).border = TIPIS; r.getCell(i).fill = ABU; }
+  const c = r.getCell(1);
+  c.font = font(true);
+  c.alignment = { horizontal: "left", vertical: "middle", wrapText: true };
+  r.height = 24;
+}
+
+function kv(ws: ExcelJS.Worksheet, label: string, nilai: unknown): void {
+  const isi = t(nilai);
+  const r = ws.addRow([label]);
+  ws.mergeCells(r.number, 1, r.number, 3);
+  ws.mergeCells(r.number, 4, r.number, N);
+  r.getCell(4).value = isi;
+  for (let i = 1; i <= N; i++) r.getCell(i).border = TIPIS;
+  r.getCell(1).font = font(true);
+  r.getCell(4).font = font();
+  r.getCell(1).alignment = { vertical: "middle", wrapText: true };
+  r.getCell(4).alignment = { vertical: "middle", wrapText: true };
+  r.height = tinggi([isi], [LEBAR_NILAI]);
+}
+
+function tabel(ws: ExcelJS.Worksheet, head: string[], rows: unknown[][], minimal: number): void {
+  const h = ws.addRow(head);
+  h.height = 24;
+  h.eachCell({ includeEmpty: true }, (c) => {
+    c.font = font(true);
+    c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    c.border = TIPIS;
+    c.fill = ABU;
+  });
+  if (!rows.length) {
+    const k = ws.addRow([KOSONG_OPERASI]);
+    ws.mergeCells(k.number, 1, k.number, N);
+    for (let i = 1; i <= N; i++) k.getCell(i).border = TIPIS;
+    k.getCell(1).font = { name: NAMA, size: 14, italic: true };
+    k.getCell(1).alignment = { horizontal: "center", vertical: "middle" };
+    k.height = 24;
+    return;
+  }
+  const total = Math.max(minimal, rows.length);
+  for (let i = 0; i < total; i++) {
+    const nilai: string[] = rows[i] ? rows[i].map(t) : head.map(() => "");
+    const r = ws.addRow(nilai);
+    r.height = tinggi(nilai, W);
+    r.eachCell({ includeEmpty: true }, (c) => {
+      c.font = font();
+      c.alignment = { vertical: "middle", wrapText: true };
+      c.border = TIPIS;
+    });
+  }
+}
+
+export interface InfoExcelKJ { cytoIds?: Set<string>; }
+
+/* Tandai baris cyto: teks "OPERASI CYTO" huruf besar, tebal, merah di kolom yang diberikan. */
+function tandaiCyto(ws: ExcelJS.Worksheet, barisAwal: number, flags: boolean[], kolom: number): void {
+  flags.forEach((cyto, i) => {
+    if (!cyto) return;
+    const c = ws.getCell(barisAwal + i, kolom);
+    const teks = String(c.value ?? "");
+    c.value = { richText: [
+      ...(teks ? [{ text: teks + "\n", font: font() }] : []),
+      { text: "OPERASI CYTO", font: { name: NAMA, size: 14, bold: true, color: { argb: "FFDC2626" } } },
+    ] };
+    const r = ws.getRow(barisAwal + i);
+    r.height = Math.max(Number(r.height) || 22, 22) + 19;
+  });
+}
+
+function tambahSheet(wb: ExcelJS.Workbook, d: any, nama: string, info?: InfoExcelKJ): void {
+  const L: LaporanHarian | null = d.v1 || null;
+  const ada = (id: unknown) => !!(info && info.cytoIds && info.cytoIds.has(String(id)));
+  const x = (v: unknown) => (L ? v : "-");
+  const ws = wb.addWorksheet(nama, { pageSetup: { orientation: "portrait", paperSize: 9, fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+  ws.columns = W.map((w) => ({ width: w }));
+  judul(ws, "LAPORAN KEPALA JAGA KAMAR BEDAH", true);
+  judul(ws, "RS Panti Rini");
+  ws.addRow([]);
+  kv(ws, "Tanggal", tanggalPanjang(d.tanggal));
+  kv(ws, "Shift", d.shiftTeks);
+  kv(ws, "Serah terima", L ? `${SHIFT_LABEL[L.dari]} ke ${SHIFT_LABEL[L.ke]}` : "-");
+  kv(ws, "Jumlah operasi", d.jumlah);
+  kv(ws, "Operasi darurat / cyto", d.adaCyto ? "Ya" : "Tidak");
+  kv(ws, "Total pasien", d.jumlah);
+  kv(ws, "Siaga anestesi", (d.anest || []).join(", ") || "-");
+  kv(ws, "Siaga anestesi cyto", (d.cyto || []).join(", ") || "-");
+  kv(ws, "Perawat siaga", (d.nurses || []).join(", ") || "-");
+  kv(ws, "Pembawa HP", d.pembawaHP || "-");
+
+  const kepala = ["No", "Jam", "Nama Pasien", "Jenis Operasi", "Dokter Operator", "Dokter Anestesi", "Perawat"];
+  const barisOp = (rows: any[]) => rows.map((r: any, i: number) => [String(i + 1), r.jam, r.pasien, r.jenis, r.operator, r.anestesi, (r.perawat || []).join("\n")]);
+  bagian(ws, "OPERASI PAGI");
+  const awalP = ws.rowCount;
+  tabel(ws, kepala, barisOp(d.pagi || []), 3);
+  tandaiCyto(ws, awalP + 2, (d.pagi || []).map((r: any) => ada(r.opId)), 3);
+  bagian(ws, "OPERASI SIANG");
+  const awalS = ws.rowCount;
+  tabel(ws, kepala, barisOp(d.siang || []), 3);
+  tandaiCyto(ws, awalS + 2, (d.siang || []).map((r: any) => ada(r.opId)), 3);
+  bagian(ws, "OPERASI BESOK");
+  const awalB = ws.rowCount;
+  tabel(ws, ["Tanggal", "Jam", "Dokter", "Nama", "Umur", "Jenis Operasi", "Keterangan"],
+    (d.besok || []).map((r: any) => [fmtTgl(r.tanggal), r.jam, r.dokter, r.pasien, r.umur, r.jenis, r.keterangan]), 3);
+  tandaiCyto(ws, awalB + 2, (d.besok || []).map((r: any) => ada(r.opId)), 7);
+
+  bagian(ws, "KONDISI PERALATAN & KAMAR");
+  ALAT_BUTIR.forEach((b) => kv(ws, b.l, L ? kond((L.alat || {})[b.k]) : "-"));
+  kv(ws, "Lain-lain", x(L?.alatLain));
+  kv(ws, "Catatan", x(L?.alatCatatan));
+
+  bagian(ws, "STOK & BAHAN");
+  kv(ws, "Instrumen", x(L?.instrumen));
+  kv(ws, "Implan / Bahan Habis Pakai", x(L?.implan));
+  kv(ws, "Alkes yang dipakai", x(L?.alkesDipakai));
+  kv(ws, "Alkes persediaan", x(L?.alkesPersediaan));
+  kv(ws, "PA", x(L?.pa));
+  kv(ws, "Lain-lain", x(L?.stokLain));
+  kv(ws, "Catatan", x(L?.stokCatatan));
+
+  bagian(ws, "KEJADIAN / INSIDEN / KENDALA");
+  kv(ws, "Ada kejadian?", L ? (L.kejadian === "ya" ? "Ya" : "Tidak") : "-");
+  kv(ws, "Jika ada, jelaskan", L && L.kejadian === "ya" ? L.uraian : "-");
+
+  ws.addRow([]);
+  const r1 = ws.addRow([]);
+  const r2 = ws.addRow([]);
+  const r3 = ws.addRow([]);
+  r2.height = 56;
+  const blok: [string, string, number, number][] = [
+    ["Petugas Shift Lama", L?.lama, 1, 3], ["Petugas Shift Baru", L?.baru, 4, 5], ["Mengetahui / Kepala Kamar Bedah", L?.kepala, 6, 7],
+  ] as any;
+  blok.forEach(([jdl, nm, c1, c2]) => {
+    [r1, r2, r3].forEach((r) => ws.mergeCells(r.number, c1, r.number, c2));
+    const a = r1.getCell(c1);
+    a.value = jdl; a.font = font(true); a.alignment = { horizontal: "center", vertical: "middle" };
+    const c = r3.getCell(c1);
+    c.value = "Nama Jelas: " + (t(nm) || "........................");
+    c.font = font(true); c.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    c.border = { top: { style: "thin" } };
+  });
+}
+
+export function buatWorkbookKepalaJaga(list: any[], info?: InfoExcelKJ): ExcelJS.Workbook {
+  const wb = new ExcelJS.Workbook();
+  list.forEach((d) => tambahSheet(wb, d, String(d.tanggal), info));
+  return wb;
+}
+##### grep shift malam
+src/components/view-laporan-harian.tsx:197:  const [malamAktif, setMalamAktif] = useState(false);
+src/components/view-laporan-harian.tsx:238:        if (v && !batal) { const p = typeof v === "string" ? JSON.parse(v) : v; setMalamAktif(!!p?.malamAktif); }
+src/components/view-laporan-harian.tsx:250:    setMalamAktif(v);
+src/components/view-laporan-harian.tsx:252:    const { error } = await SUPA_CLIENT.from("kamar_bedah_config").upsert({ key: "laporan_harian_cfg", value: JSON.stringify({ malamAktif: v }) }, { onConfli
+src/components/view-laporan-harian.tsx:253:    showToast(error ? "Pengaturan shift malam gagal disimpan ke server" : (v ? "Shift Malam diaktifkan" : "Shift Malam dinonaktifkan"), error ? C.d : C.s);
+src/components/view-laporan-harian.tsx:258:  const keEff: ShiftKey = (form.ke || shiftBerikut(form.shift, malamAktif)) as ShiftKey;
+src/components/view-laporan-harian.tsx:261:  const jadwalAuto = useMemo(() => susunJadwal(ops, form.tanggal, form.shift, malamAktif), [ops, form.tanggal, form.shift, malamAktif]);
+src/components/view-laporan-harian.tsx:264:  const rencanaAuto = useMemo(() => penuh ? susunRencanaHariPenuh(ops, tglRencana) : susunRencana(ops, tglRencana, keEff, malamAktif), [ops, tglRencana, keEf
+src/components/view-laporan-harian.tsx:266:  const lusa = pakaiKandidatLusa(form.shift, malamAktif);
+src/components/view-laporan-harian.tsx:285:    if (form.shift === "malam" && !malamAktif) return "Shift Malam sedang dinonaktifkan";
+src/components/view-laporan-harian.tsx:338:      setForm(formAwal(isoLokal(n), shiftDariJam(pad2(n.getHours()) + ":" + pad2(n.getMinutes()), malamAktif)));
+src/components/view-laporan-harian.tsx:524:            opsi={SHIFT_URUT.map((s) => ({ v: s, l: s === "malam" && !malamAktif ? "Malam (nonaktif)" : SHIFT_LABEL[s].replace("Shift ", ""), off: s === "mal
+src/components/view-laporan-harian.tsx:529:              {SHIFT_URUT.map((s) => <option key={s} value={s} disabled={s === "malam" && !malamAktif}>{SHIFT_LABEL[s]}</option>)}
+src/components/view-laporan-harian.tsx:533:              {SHIFT_URUT.map((s) => <option key={s} value={s} disabled={s === "malam" && !malamAktif}>{SHIFT_LABEL[s]}</option>)}
+src/components/view-laporan-harian.tsx:536:        {role === "admin" && <Toggle value={malamAktif} onChange={(v: any) => simpanCfg(typeof v === "boolean" ? v : !malamAktif)} label="Shift Malam aktif" 
+src/components/view-laporan-kepala-jaga.tsx:181:  const [malamAktif, setMalamAktif] = useState(false);
+src/components/view-laporan-kepala-jaga.tsx:202:        if (v && !batal) { const p = typeof v === "string" ? JSON.parse(v) : v; setMalamAktif(!!p?.malamAktif); }
+src/components/view-laporan-kepala-jaga.tsx:217:  const pagi = useMemo(() => susunRencana(ops, tanggal, "pagi", malamAktif), [ops, tanggal, malamAktif]);
+src/components/view-laporan-kepala-jaga.tsx:218:  const siang = useMemo(() => susunRencana(ops, tanggal, "siang", malamAktif), [ops, tanggal, malamAktif]);
+src/components/view-laporan-kepala-jaga.tsx:248:    shiftTeks: malamAktif ? "Pagi, Siang, Malam" : "Pagi, Siang",
+src/utils/laporan-harian.ts:11:export const SHIFT_LABEL: Record<ShiftKey, string> = { pagi: "Shift Pagi", siang: "Shift Siang", malam: "Shift Malam" };
+src/utils/laporan-harian.ts:64:export function shiftDariJam(t: unknown, malamAktif: boolean): ShiftKey {
+src/utils/laporan-harian.ts:67:  if (m < (malamAktif ? 7 * 60 : SHIFT_BATAS.pagiMulai)) return malamAktif ? "malam" : "siang"; /* dini hari */
+src/utils/laporan-harian.ts:70:  return malamAktif ? "malam" : "siang";
+src/utils/laporan-harian.ts:72:export function shiftAktif(malamAktif: boolean): ShiftKey[] { return malamAktif ? ["pagi", "siang", "malam"] : ["pagi", "siang"]; }
+src/utils/laporan-harian.ts:73:export function shiftBerikut(s: ShiftKey, malamAktif: boolean): ShiftKey {
+src/utils/laporan-harian.ts:74:  const list = shiftAktif(malamAktif);
+src/utils/laporan-harian.ts:113:export function susunJadwal(ops: any[], tanggal: string, shift: ShiftKey, malamAktif: boolean): JadwalRow[] {
+src/utils/laporan-harian.ts:115:    .filter((o: any) => o && o.date === tanggal && shiftYangMencakup(o.time, malamAktif).includes(shift))
+src/utils/laporan-harian.ts:123:export function susunRencana(ops: any[], tanggal: string, shift: ShiftKey, malamAktif: boolean): RencanaRow[] {
+src/utils/laporan-harian.ts:125:    .filter((o: any) => o && o.date === tanggal && o.status !== "batal" && shiftYangMencakup(o.time, malamAktif).includes(shift))
+src/utils/laporan-harian.ts:267:export function shiftYangMencakup(t: unknown, malamAktif: boolean): ShiftKey[] {
+src/utils/laporan-harian.ts:271:  const pagiMulai = malamAktif ? 7 * 60 : SHIFT_JAM.pagiMulai;
+src/utils/laporan-harian.ts:272:  const malamSelesai = malamAktif ? 7 * 60 : SHIFT_JAM.malamSelesai;
+src/utils/laporan-harian.ts:275:  if (m >= SHIFT_JAM.malamMulai || m < malamSelesai) hasil.push(malamAktif ? "malam" : "siang");
+src/utils/laporan-harian.ts:291:/* Kandidat lusa: dinas Siang, atau Shift Malam aktif */
+src/utils/laporan-harian.ts:293:export function pakaiKandidatLusa(shift: ShiftKey, malamAktif: boolean): boolean { return shift === "siang" || malamAktif; }
+##### grep paraf
+src/App.tsx:1696:    const src = (!editRow && peg && peg.paraf && !String(src0.ttd||"").trim()) ? {...src0, ttd: LEMBUR_PARAF} : src0;
+src/App.tsx:2052:      jumlahJamAmbil: "", keperluanLembur: "", keterangan: "", ttd: (peg && peg.paraf ? LEMBUR_PARAF : "")
+src/App.tsx:2114:        jumlahJamAmbil: "", keperluanLembur: "", keterangan: "", ttd: (peg && peg.paraf ? LEMBUR_PARAF : "")
+src/App.tsx:2152:      jumlahJamAmbil: String(jam), keperluanLembur: keperluan, keterangan: "", ttd: (peg && peg.paraf ? LEMBUR_PARAF : "")
+src/App.tsx:2278:    await tulisExcelBerParaf(wb, "Lembur_"+peg.name.replace(/\s+/g,"_")+(bulanAda.length===1?"_"+bulanAda[0]:"_semua_bulan")+".xlsx", String(peg.paraf||""));
+src/App.tsx:2415:    const upd: any = { ...pg, paraf: url };
+src/App.tsx:2416:    if (!url) delete upd.paraf;
+src/App.tsx:2419:    if (!res?.ok) { showToast("Gagal menyimpan paraf: " + (res?.error || "kesalahan tidak diketahui"), C.d); return false; }
+src/App.tsx:2616:      if(pg.paraf) parafPerSheet[nama] = String(pg.paraf);
+src/App.tsx:2930:                    {peg && peg.paraf && (<LF label="Paraf Digital"><div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}><img src={peg.paraf} alt="paraf" style={{h
+src/App.tsx:3005:                              <td style={{padding:"8px 10px",color:C.g,fontStyle:e.ttd?"normal":"italic"}}>{e.ttd===LEMBUR_PARAF ? (peg && peg.paraf ? <img src={peg.paraf} alt="paraf"
+src/App.tsx:3247:                  <div style={{marginTop:10}}><ParafInput ada={p.paraf||""} info={(m:string)=>showToast(m,C.w)} onSimpan={(url:string)=>simpanParaf(p,url)}/></div>
+src/App.tsx:3493:                            {lemburBaris(e, fmtTgl, lemburSiaga(jadwal || [], peg.name, String(e.tanggalAwal || e.jadwalDinas || ""))).map((v, c) => <td key={c} style={{ ...LEMBUR_TD,
+##### grep daftar staf dan pegawai lembur
+src/types/operation.ts:43:export interface StaffMember {
+5933:  const [staff,    setStaff]    = useState<StaffMember[]>([]);
+5965:  const [lemburPegawai,  setLemburPegawai]  = useState<any[]>([]);
+##### pemakaian laporan di App
