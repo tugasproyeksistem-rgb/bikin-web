@@ -662,7 +662,7 @@ export function ViewRekening({ ops, showToast, privacyMode, upsertOneToSupa, rol
     const baris: Rek = { ...rek, updated_at: new Date().toISOString() };
     const res = await upsertOneToSupa(TABEL, baris);
     setSimpanBusy(false);
-    if (res?.ok) { setRek(baris); setDirty(false); showToast("Rekening tersimpan"); }
+    if (res?.ok) { setRek(baris); setDirty(false); showToast("Data berhasil disimpan"); }
     else showToast("Gagal menyimpan: " + (res?.error || "error") + ". Isian masih di layar ini.", C.d);
   };
 
@@ -700,14 +700,14 @@ export function ViewRekening({ ops, showToast, privacyMode, upsertOneToSupa, rol
     cfgRef.current = c; setCfgJenis(c);
     const r: any = await SUPA_CLIENT.from("kamar_bedah_config").upsert({ key: "rekening_jenis_bius", value: JSON.stringify(c), updated_at: new Date().toISOString() }, { onConflict: "key" });
     if (r && r.error) showToast("Gagal menyimpan pengaturan: " + (r.error.message || "error"), C.d);
-    else showToast("Pengaturan jenis pembiusan disimpan");
+    else showToast("Data berhasil disimpan");
   };
   const simpanKat = async (c: KatCfg) => {
     if (!admin) return;
     katRef.current = c; setKatCfg(c);
     const r: any = await SUPA_CLIENT.from("kamar_bedah_config").upsert({ key: "rekening_kategori", value: JSON.stringify(c), updated_at: new Date().toISOString() }, { onConflict: "key" });
     if (r && r.error) showToast("Gagal menyimpan kategori: " + (r.error.message || "error"), C.d);
-    else showToast("Kategori disimpan");
+    else showToast("Data berhasil disimpan");
   };
   const tambahItemMaster = (sec: Sek, nama: string, satuan: string) => {
     const n = nama.trim();

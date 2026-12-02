@@ -125,7 +125,7 @@ export function ViewMutuOK({ ops, showToast, role, privacyMode, upsertOneToSupa,
       const folder = (dbxCfg?.path || "/kamarbedah/").replace(/[^/]+$/, "");
       const buf = await (await buatWorkbookMutu(itemsBulan, bulan)).xlsx.writeBuffer();
       const d = await dropboxUploadBytes(`${folder}PemantauanMutu_${bulan}.xlsx`, buf as unknown as ArrayBuffer);
-      if (d.ok) showToast("Pemantauan mutu tersimpan (Supabase dan Excel di Dropbox)", C.s);
+      if (d.ok) showToast("Data berhasil disimpan", C.s);
       else showToast("Data tersimpan, tetapi Excel ke Dropbox gagal: " + d.msg, C.w);
     } catch { showToast("Data tersimpan, tetapi Excel ke Dropbox gagal", C.w); }
     AmbilLogMedis("MUTU_OK", role || "-", "SIMPAN_MUTU_OK", `Pemantauan mutu ${bulan} disimpan`, { bulan, jumlahPasien: itemsBulan.length });

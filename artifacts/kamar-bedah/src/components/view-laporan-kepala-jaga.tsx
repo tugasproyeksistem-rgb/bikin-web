@@ -308,7 +308,7 @@ export function ViewLaporanKepalaJaga({ ops, roster, staff, lemburPegawai, showT
     try {
       const { error } = await SUPA_CLIENT.from(TABEL).upsert({ id: snap.id, data: snap, updated_at: nowIso }, { onConflict: "id" });
       if (error) showToast("Gagal menyimpan ke server: " + (error.message || "error"), C.d);
-      else { ok = true; showToast("Laporan kepala jaga tersimpan", C.s); }
+      else { ok = true; showToast("Data berhasil disimpan", C.s); }
     } catch (e: any) { showToast("Gagal menyimpan: " + (e?.message || "error"), C.d); }
     if (ok) {
       setDaftar((x) => [snap, ...x.filter((r) => r.id !== snap.id)]);

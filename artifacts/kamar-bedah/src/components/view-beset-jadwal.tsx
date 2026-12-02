@@ -188,7 +188,7 @@ export function ViewBesetJadwal({ staff, showToast, role, cekAdmin }: any) {
     setWarnaGlobal(baru);
     const { error } = await SUPA_CLIENT.from("kamar_bedah_config").upsert({ key: "beset_warna", value: JSON.stringify(baru) }, { onConflict: "key" });
     if (error) showToast("Gagal menyimpan warna: " + (error.message || "error"), C.d);
-    else showToast("Warna perawat tersimpan", C.s);
+    else showToast("Data berhasil disimpan", C.s);
   };
   const simpanWarna = (id: string, hex: string) => {
     if (role !== "admin") return;
@@ -256,7 +256,7 @@ export function ViewBesetJadwal({ staff, showToast, role, cekAdmin }: any) {
         ok = true;
         setD(data); dirty.current.clear(); struktur.current = false; setAdaUbah(false);
         setList((x) => [data, ...x.filter((r2) => r2.id !== data.id)]);
-        showToast("Beset jadwal tersimpan", C.s);
+        showToast("Data berhasil disimpan", C.s);
       }
     } catch (e: any) { showToast("Gagal menyimpan: " + (e?.message || "error"), C.d); }
     setBusy(false);

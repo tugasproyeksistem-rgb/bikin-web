@@ -59,7 +59,7 @@ export function ViewStaf({staff,setStaff,roster,setRoster,showToast,upsertOneToS
             if(p.some((s:any)=>s.id===newStaf.id)) return p;
             return [...p,newStaf];
           });
-          showToast("Staf berhasil ditambahkan & tersinkron",C.s);
+          showToast("Data berhasil disimpan",C.s);
         }
       });
     }

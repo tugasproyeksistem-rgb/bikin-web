@@ -162,7 +162,7 @@ export function ViewImplan({ ops, showToast, role, privacyMode, upsertOneToSupa,
       const folder = (dbxCfg?.path || "/kamarbedah/").replace(/[^/]+$/, "");
       const buf = await (await buatWorkbookImplan(itemsBulan, bulan, kel)).xlsx.writeBuffer();
       const d = await dropboxUploadBytes(`${folder}${cfg?.berkas || "Implant"}_${bulan}.xlsx`, buf as unknown as ArrayBuffer);
-      if (d.ok) showToast("Data implant tersimpan (Supabase dan Excel di Dropbox)", C.s);
+      if (d.ok) showToast("Data berhasil disimpan", C.s);
       else showToast("Data tersimpan, tetapi Excel ke Dropbox gagal: " + d.msg, C.w);
     } catch { showToast("Data tersimpan, tetapi Excel ke Dropbox gagal", C.w); }
     AmbilLogMedis("IMPLANT_OK", role || "-", "SIMPAN_IMPLANT_OK", `Penggunaan implant ${kel} ${bulan} disimpan`, { bulan, kelompok: kel, jumlahPasien: itemsBulan.length });

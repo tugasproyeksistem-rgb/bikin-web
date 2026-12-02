@@ -146,7 +146,7 @@ export function ViewJadwalOK({ ops, showToast, role, privacyMode, upsertOneToSup
     setList((x) => [data, ...x.filter((r) => r.id !== data.id && r.tanggal !== data.tanggal)]);
     ganda.forEach((r) => { deleteFromSupa?.("kb_jadwal_ok", r.id); });
     setDirty(false);
-    showToast("Jadwal operasi tersimpan", C.s);
+    showToast("Data berhasil disimpan", C.s);
     try {
       const folder = (dbxCfg?.path || "/kamarbedah/").replace(/[^/]+$/, "");
       const buf = await buatWorkbookJadwalOK([data]).xlsx.writeBuffer();

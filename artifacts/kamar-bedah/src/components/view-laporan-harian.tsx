@@ -331,7 +331,7 @@ export function ViewLaporanHarian({ ops, staff, lemburPegawai, showToast, role, 
     setLaporanList(semua);
     const res = await upsertOneToSupa("kb_laporan_harian", l);
     if (!res?.ok) showToast(`Gagal menyimpan ke server: ${res?.error || "error"} (tersimpan di perangkat ini)`, C.d);
-    else showToast("Laporan harian tersimpan", C.s);
+    else showToast("Data berhasil disimpan", C.s);
     try {
       const folder = (dbxCfg?.path || "/kamarbedah/").replace(/[^/]+$/, "");
       const tgl = l.tanggal;

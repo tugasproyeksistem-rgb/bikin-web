@@ -1159,7 +1159,7 @@ function ViewDaftar({pendingEditOp,clearPendingEditOp,saveOpFn,autoSaveOcrBatch,
     if(!name) return;
     const t = {id:gId(), name, opType:opForm.opType, procedure:opForm.procedure, diagnosis:opForm.diagnosis, surgeon:opForm.surgeon, anesthesiologist:opForm.anesthesiologist, room:opForm.room, time:opForm.time, circulatingNurse:opForm.circulatingNurse, anesthesiaNurse:opForm.anesthesiaNurse, onloopNurse:opForm.onloopNurse, rrKatim:opForm.rrKatim};
     setTemplates((p: any[])=>[...p,t]);
-    showToast("Template disimpan: "+name,C.s);
+    showToast("Data berhasil disimpan",C.s);
   };
   const deleteTemplate = (id: string) => setTemplates((p: any[])=>p.filter((t: any)=>t.id!==id));
 
@@ -1728,7 +1728,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
       ? await writeLemburKey({...recNow, entries: entriesNow.map((e:any)=>e.id===editRow?{...e,...cleanForm}:e)})
       : await writeLemburKeyAppend(recNow, {id:gId(),dibuatPada:new Date().toISOString(),...cleanForm,no:entriesNow.length+1});
     isSubmittingAbsenRef.current = false;
-    if(ok){ setEditRow(null); setRowForm({}); showToast("Baris disimpan & tersinkron",C.s); }
+    if(ok){ setEditRow(null); setRowForm({}); showToast("Data berhasil disimpan",C.s); }
   };
 
   /* ── UPDATE LEMBUR GPS+SELFIE (BARU DITAMBAHKAN) ──────────────────────
@@ -2170,7 +2170,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
 
   const saveSigs = async () => {
     const okG = await simpanPengesah(kepRuang, kepBidang);
-    if(!key){ if(okG) showToast("Tanda tangan tersimpan untuk semua pegawai",C.s); return; }
+    if(!key){ if(okG) showToast("Data berhasil disimpan",C.s); return; }
     await saveSigsBulan();
   };
   const saveSigsBulan = async () => {
@@ -2180,7 +2180,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
        (closure) walau field yang diubah cuma kepRuang/kepBidang. */
     const recNow: any = lemburData[key] || rec;
     const ok = await writeLemburKey({...recNow, kepRuang, kepBidang, savedAt:fNow()});
-    if(ok) showToast("Tanda tangan tersimpan & tersinkron",C.s);
+    if(ok) showToast("Data berhasil disimpan",C.s);
   };
 
   const handleImportJadwal = (file:File) => {
@@ -2407,7 +2407,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
     const res = await upsertOneToSupa?.("kb_lembur_pegawai", upd);
     if (!res?.ok) { showToast(`Gagal menyimpan tabungan: ${res?.error || "kesalahan tidak diketahui"}`, C.d); return false; }
     setLemburPegawai((prev: any[]) => prev.map((x: any) => (x.id === pg.id ? upd : x)));
-    showToast("Tabungan lembur tersimpan & tersinkron", C.s);
+    showToast("Data berhasil disimpan", C.s);
     return true;
   };
 
@@ -2418,7 +2418,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
     const res = await upsertOneToSupa?.("kb_lembur_pegawai", upd);
     if (!res?.ok) { showToast("Gagal menyimpan paraf: " + (res?.error || "kesalahan tidak diketahui"), C.d); return false; }
     setLemburPegawai((prev: any[]) => prev.map((x: any) => (x.id === pg.id ? upd : x)));
-    showToast(url ? "Paraf tersimpan & tersinkron" : "Paraf dihapus", C.s);
+    showToast(url ? "Data berhasil disimpan" : "Paraf dihapus", C.s);
     return true;
   };
 
@@ -3903,7 +3903,7 @@ function ViewMonitoring({monitoringEntries,setMonitoringEntries,monitoringCfg,se
       );
       return [...filtered,...nw];
     });
-    showToast(""+nw.length+" data monitoring "+formDate+" disimpan & tersinkron",MC.ok);
+    showToast("Data berhasil disimpan",MC.ok);
   };
 
   /* ── Download dari Supabase backup ── */
@@ -4611,7 +4611,7 @@ function ViewMonitoring({monitoringEntries,setMonitoringEntries,monitoringCfg,se
             <div style={{background:MC.okBg,borderRadius:8,padding:"8px 12px",marginBottom:16,fontSize:12,color:MC.ok,border:"1px solid #BBF7D0"}}>
               Standar aktif: Suhu {monitoringCfg.suhuMin}-{monitoringCfg.suhuMax}°C · RH {monitoringCfg.rhMin}-{monitoringCfg.rhMax}%
             </div>
-            <Btn color={MC.pri} onClick={()=>{setMonitoringCfg(cfgForm);showToast("Pengaturan standar disimpan",MC.ok);}} style={{background:MC.pri,color:"#fff",border:"none"}}>
+            <Btn color={MC.pri} onClick={()=>{setMonitoringCfg(cfgForm);showToast("Data berhasil disimpan",MC.ok);}} style={{background:MC.pri,color:"#fff",border:"none"}}>
               <IkSimpan size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Simpan Pengaturan
             </Btn>
           </div>
@@ -4855,7 +4855,7 @@ function ViewRosterGenerator({ showToast, upsertOneToSupa, deleteFromSupa, dbxCf
 
       setCloudStatus("ok");
       pendingOfflineRef.current = false;
-      if(showFeedback) showToast("Jadwal berhasil disimpan permanen ke database pusat.", "#2E7D32");
+      if(showFeedback) showToast("Data berhasil disimpan", "#2E7D32");
       return true;
     } catch(e: any) {
       setCloudStatus("error");
@@ -4948,7 +4948,7 @@ function ViewRosterGenerator({ showToast, upsertOneToSupa, deleteFromSupa, dbxCf
       if(res.ok){
         setNurseMasterList(p => [...p, newEntry]);
         setMasterForm({ nik:"", name:"", pk:"III" });
-        showToast(`"${name}" (NIK: ${nik}) disimpan ke Supabase!`, "#2E7D32");
+        showToast("Data berhasil disimpan", "#2E7D32");
       } else {
         showToast(`Gagal menyimpan ke Supabase: ${res.error||"unknown error"}`, "#DC2626");
       }
@@ -6847,7 +6847,7 @@ export default function App() {
           setPinAdmin(hashedAdmin);
           setPinPerawat(hashedPerawat);
           await SUPA_CLIENT.from("kamar_bedah_config").upsert({key:"pins",value:JSON.stringify({admin:hashedAdmin,perawat:hashedPerawat})},{onConflict:"key"});
-          showToast("PIN tersimpan ke Supabase — berlaku di semua perangkat",C.s);
+          showToast("Data berhasil disimpan",C.s);
         }catch(e){
           // Jika hashing/penyimpanan gagal, tetap izinkan login sesi ini dengan PIN
           // plaintext di memori lokal agar admin tidak terkunci dari sistem.
@@ -7444,7 +7444,7 @@ export default function App() {
               showToast(`Gagal menyimpan ke Supabase: ${res?.error||"kesalahan tidak diketahui"}`,C.d);
             }
           } else {
-            showToast("Jadwal diperbarui & tersimpan ke Supabase",C.s);
+            showToast("Data berhasil disimpan",C.s);
           }
         });
       }
@@ -7479,7 +7479,7 @@ export default function App() {
             }
           } else {
             setOps(p=>{ if(p.some((o:any)=>o.id===newOp.id)) return p; return [...p, newOp]; });
-            showToast("Jadwal tersimpan ke Supabase",C.s);
+            showToast("Data berhasil disimpan",C.s);
             fireConfettiBurst();
           }
         });
@@ -7543,7 +7543,7 @@ export default function App() {
     upsertOneToSupa("kb_operasi", updatedOp).then(res=>{
       if(!res?.ok){ setOps(p=>p.map((o:any)=>o.id===opId ? targetOp : o)); showToast(`Gagal menyimpan permintaan: ${res?.error||"kesalahan tidak diketahui"}`,C.d); }
     });
-    setReqText(""); setReqOpId(null); showToast("Permintaan disimpan & tersinkron");
+    setReqText(""); setReqOpId(null); showToast("Data berhasil disimpan");
   };
   const delReq = (opId: string,rId: string) => {
     const targetOp = ops.find((o:any)=>o.id===opId);

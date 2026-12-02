@@ -73,7 +73,7 @@ export function PembaruanAdmin({ role, showToast }: any) {
     setSibuk(true);
     const ok = await tulis(o);
     setSibuk(false);
-    if (ok) { setAktif(o); if (showToast) showToast(ubah ? "Perubahan disimpan" : "Pesan pembaruan diterbitkan"); }
+    if (ok) { setAktif(o); if (showToast) showToast(ubah ? "Data berhasil disimpan" : "Pesan pembaruan diterbitkan"); }
     else if (showToast) showToast("Gagal menyimpan pesan pembaruan");
   };
 
