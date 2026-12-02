@@ -2154,7 +2154,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
     showToast("Menyimpan pengambilan lembur...", C.p);
     const ok = await writeLemburKeyAppend(lemburData[key!] || rec, entryBaru);
     isSubmittingAbsenRef.current = false;
-    if (ok) showToast(`Pengambilan lembur ${jam} jam tercatat (${tgl.split("-").reverse().join("-")}${jamP ? " pukul " + jamP : ""})`, C.s);
+    if (ok) showToast(`Data berhasil disimpan. Pengambilan lembur ${jam} jam tercatat (${tgl.split("-").reverse().join("-")}${jamP ? " pukul " + jamP : ""})`, C.s);
     return !!ok;
   };
 
