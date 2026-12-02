@@ -69,7 +69,7 @@ export function MutuNotif({ role, setTab, showToast }: any) {
   const simpanPesan = async () => {
     const j = fJudul.trim().slice(0, MAKS_JUDUL), s = fIsi.trim().slice(0, MAKS_ISI);
     if (!j || !s) { showToast && showToast("Judul dan isi pesan tidak boleh kosong", C.d); return; }
-    if (await simpanCfg({ judul: j === JUDUL_BAWAAN ? "" : j, isi: s === ISI_BAWAAN ? "" : s })) { setEdit(false); showToast && showToast("Pesan notifikasi disimpan", C.s); }
+    if (await simpanCfg({ judul: j === JUDUL_BAWAAN ? "" : j, isi: s === ISI_BAWAAN ? "" : s })) { setEdit(false); showToast && showToast("Data berhasil disimpan", C.s); }
   };
   const pakaiBawaan = async () => {
     if (!window.confirm("Kembalikan judul dan isi pesan ke teks bawaan?")) return;

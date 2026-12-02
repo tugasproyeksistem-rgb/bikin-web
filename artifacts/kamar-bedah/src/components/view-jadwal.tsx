@@ -276,7 +276,7 @@ export function ViewJadwal({ops,setOps,startEditOp,deleteOp,sendReminder,reqOpId
                       setOps((p:any)=>p.map((o:any)=>o.id===op.id?upd:o));
                       AmbilLogMedis("JADWAL_OPERASI","Admin","MULAI_OPERASI",
                         `Operasi dimulai: ${op.patient||"-"} — ${op.procedure||"-"}`,{id:op.id,patient:op.patient,room:op.room});
-                      upsertOneToSupa("kb_operasi",upd).then((res:any)=>{ if(!res?.ok){ setOps((p:any)=>p.map((o:any)=>o.id===op.id?op:o)); showToast(`Gagal: ${res?.error||"error"}`,C.d); } });
+                      upsertOneToSupa("kb_operasi",upd).then((res:any)=>{ if(!res?.ok){ setOps((p:any)=>p.map((o:any)=>o.id===op.id?op:o)); showToast(`Gagal: ${res?.error||"error"}`,C.d); } else { showToast("Data berhasil disimpan",C.s); } });
                     }} style={{background:"#22c55e",color:"#fff",border:"none",borderRadius:10,padding:"10px 18px",fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"inherit",boxShadow:"0 2px 8px rgba(34,197,94,.4)",display:"inline-flex",alignItems:"center",gap:6}}>
                       <ActionIcon k="play" size={13}/> Mulai
                     </button>
@@ -287,7 +287,7 @@ export function ViewJadwal({ops,setOps,startEditOp,deleteOp,sendReminder,reqOpId
                       setOps((p:any)=>p.map((o:any)=>o.id===op.id?upd:o));
                       AmbilLogMedis("JADWAL_OPERASI","Admin","SELESAI_OPERASI",
                         `Operasi selesai: ${op.patient||"-"} — ${op.procedure||"-"}`,{id:op.id,patient:op.patient,room:op.room});
-                      upsertOneToSupa("kb_operasi",upd).then((res:any)=>{ if(!res?.ok){ setOps((p:any)=>p.map((o:any)=>o.id===op.id?op:o)); showToast(`Gagal: ${res?.error||"error"}`,C.d); } });
+                      upsertOneToSupa("kb_operasi",upd).then((res:any)=>{ if(!res?.ok){ setOps((p:any)=>p.map((o:any)=>o.id===op.id?op:o)); showToast(`Gagal: ${res?.error||"error"}`,C.d); } else { showToast("Data berhasil disimpan",C.s); } });
                     }} style={{background:"#ef4444",color:"#fff",border:"none",borderRadius:10,padding:"10px 18px",fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"inherit",boxShadow:"0 2px 8px rgba(239,68,68,.4)",display:"inline-flex",alignItems:"center",gap:6}}>
                       <ActionIcon k="check" size={13}/> Selesai
                     </button>
@@ -341,7 +341,7 @@ export function ViewJadwal({ops,setOps,startEditOp,deleteOp,sendReminder,reqOpId
                 setOps((p:any)=>p.map((o:any)=>o.id===op.id?upd:o));
                 AmbilLogMedis("JADWAL_OPERASI","Admin","AKTIFKAN_OPERASI",
                   `Operasi diaktifkan kembali: ${op.patient||"-"}`,{id:op.id,patient:op.patient});
-                upsertOneToSupa("kb_operasi",upd).then((res:any)=>{ if(!res?.ok){ setOps((p:any)=>p.map((o:any)=>o.id===op.id?op:o)); showToast(`Gagal: ${res?.error||"error"}`,C.d); } });
+                upsertOneToSupa("kb_operasi",upd).then((res:any)=>{ if(!res?.ok){ setOps((p:any)=>p.map((o:any)=>o.id===op.id?op:o)); showToast(`Gagal: ${res?.error||"error"}`,C.d); } else { showToast("Data berhasil disimpan",C.s); } });
               }}><span style={{display:"inline-flex",alignItems:"center",gap:5}}><ActionIcon k="refresh"/> Aktifkan</span></Btn>}
               <Btn sm outline color={C.d} onClick={()=>setDelC(op.id)}><span style={{display:"inline-flex",alignItems:"center",gap:5}}><ActionIcon k="trash"/> Hapus</span></Btn>
             </div>
