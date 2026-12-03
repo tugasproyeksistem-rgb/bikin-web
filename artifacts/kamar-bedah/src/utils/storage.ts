@@ -20,7 +20,7 @@ import { PIN_LOCK_STORAGE_KEY, LS_OFFLINE_QUEUE_KEY } from "../constants";
    dipercaya sepenuhnya untuk self-enforce security control. */
 export function readPinLockState(): {attempts:number; lockedUntil:number|null} {
   try {
-    const raw = sessionStorage.getItem(PIN_LOCK_STORAGE_KEY);
+    const raw = localStorage.getItem(PIN_LOCK_STORAGE_KEY);
     if(!raw) return {attempts:0, lockedUntil:null};
     const parsed = JSON.parse(raw);
     /* buang lockout yang sudah lewat waktunya supaya tidak nyangkut permanen */
@@ -29,7 +29,7 @@ export function readPinLockState(): {attempts:number; lockedUntil:number|null} {
   } catch { return {attempts:0, lockedUntil:null}; }
 }
 export function writePinLockState(attempts:number, lockedUntil:number|null){
-  try { sessionStorage.setItem(PIN_LOCK_STORAGE_KEY, JSON.stringify({attempts,lockedUntil})); } catch {}
+  try { localStorage.setItem(PIN_LOCK_STORAGE_KEY, JSON.stringify({attempts,lockedUntil})); } catch {}
 }
 
 /* ─── ANTREAN OFFLINE (kb_operasi) ───────────────────────────────────

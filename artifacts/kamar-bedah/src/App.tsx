@@ -218,6 +218,7 @@ import { Settings as KbIkoPin, ShieldCheck as KbIkoAdmin, User as KbIkoUser, Loc
 import { HeaderClock } from "./components/header-clock";
 import { InstallPrompt } from "./components/install-prompt";
 import { PinScreen } from "./components/pin-screen";
+import { ViewLogAktivitas } from "./components/view-log-aktivitas";
 import { DateTxt } from "./components/date-txt";
 import { ScanFormulir } from "./components/scan-formulir";
 import { ViewKirimWA } from "./components/view-kirim-wa";
@@ -7590,7 +7591,7 @@ export default function App() {
      sehingga setiap tombol tab tidak mendapat fungsi baru setiap render.
      TABS di-memoize bergantung hanya pada role — stabil selama role tidak berubah. */
   const handleTabChange = useCallback((k: string) => {
-    if(k === "roster_gen" && role !== "admin"){
+    if((k === "roster_gen" || k === "log_aktivitas") && role !== "admin"){
       showToast("Akses Ditolak: Fitur ini memerlukan hak akses Admin.", C.d);
       AmbilLogMedis("KEAMANAN", "Perawat", "AKSES_DITOLAK",
         `Akses ditolak ke tab roster_gen (role: ${role})`, { tab: k, role });
@@ -7607,7 +7608,7 @@ export default function App() {
   const handleTabClickEvt = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
     const k = e.currentTarget.dataset.tab;
     if(!k) return;
-    if(k === "roster_gen" && role !== "admin"){
+    if((k === "roster_gen" || k === "log_aktivitas") && role !== "admin"){
       showToast("Akses Ditolak: Fitur ini memerlukan hak akses Admin.", C.d);
       AmbilLogMedis("KEAMANAN", "Perawat", "AKSES_DITOLAK",
         `Akses ditolak ke tab roster_gen via bottom nav (role: ${role})`, { tab: k, role });
@@ -7827,6 +7828,7 @@ export default function App() {
       {tab==="staf"       && <ViewStaf staff={staff} setStaff={setStaff} roster={roster} setRoster={setRoster} showToast={showToast} upsertOneToSupa={upsertOneToSupa} deleteFromSupa={deleteFromSupa} upsertBulkToSupa={upsertBulkToSupa}/>}
       {tab==="lembur"     && <ViewLembur lemburPegawai={lemburPegawai} setLemburPegawai={setLemburPegawai} lemburData={lemburData} setLemburData={setLemburData} showToast={showToast} supaCfg={supaCfg} dbxCfg={dbxCfg} role={role} upsertOneToSupa={upsertOneToSupa} deleteFromSupa={deleteFromSupa} autoSelPeg={autoSelPeg} onAutoSelPegUsed={()=>setAutoSelPeg("")}/>}
       {tab==="monitoring" && <ViewMonitoring monitoringEntries={monitoringEntries} setMonitoringEntries={setMonitoringEntries} monitoringCfg={monitoringCfg} setMonitoringCfg={setMonitoringCfg} showToast={showToast} supaCfg={supaCfg} dbxCfg={dbxCfg} role={role} upsertOneToSupa={upsertOneToSupa} deleteFromSupa={deleteFromSupa}/>}
+      {tab==="log_aktivitas" && role==="admin" && <ViewLogAktivitas showToast={showToast}/>}
       {tab==="roster_gen" && role==="admin" && <ViewRosterGenerator showToast={showToast} upsertOneToSupa={upsertOneToSupa} deleteFromSupa={deleteFromSupa} dbxCfg={dbxCfg}/>}
       {tab==="arsip"      && <ViewArsip
         data={{ops, archive, notifs, lemburData, lemburPegawai, monitoringEntries, monitoringCfg}}

@@ -58,6 +58,7 @@ export const AmbilLogMedis = (
      log yang gagal terkirim TIDAK boleh menghalangi alur bisnis utama. */
   try {
     SUPA_CLIENT.functions.invoke("turso-audit-proxy", {
+      headers: { "x-proxy-secret": (import.meta as any).env?.VITE_PROXY_SHARED_SECRET || "" },
       body: {
         id: gHex16(),
         waktu: fWIB(),

@@ -23,7 +23,7 @@ const GRUP: Grup[] = [
   { id: "laporan", l: "Laporan", s: "Laporan", ikon: "laporan", isi: ["laporan", "laporan_harian", "jadwal_ok", "beset_jadwal"] },
   { id: "mutu", l: "MUTU kamar bedah", s: "Mutu", ikon: "mutu_ok", isi: ["mutu_ok", "implant_tulang", "implant_mata", "implant_hernia"] },
   { id: "staf", l: "Staf & Komunikasi", s: "Staf", ikon: "staf", isi: ["lembur", "monitoring", "wa", "pengumuman", "staf"] },
-  { id: "kelola", l: "Pengelolaan", s: "Kelola", ikon: "arsip", isi: ["roster_gen", "arsip", "statistik"] },
+  { id: "kelola", l: "Pengelolaan", s: "Kelola", ikon: "arsip", isi: ["roster_gen", "arsip", "statistik", "log_aktivitas"] },
 ];
 
 const svgP = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const };
@@ -44,6 +44,8 @@ function Ikon({ k }: { k: string }) {
       return <svg {...svgP}><path d="M7 4a2.5 2.5 0 0 0-2 4 2.5 2.5 0 0 0 3.5 3.5L14 17a2.5 2.5 0 0 0 4 2 2.5 2.5 0 0 0 1-4 2.5 2.5 0 0 0-3.5-3.5L10 6A2.5 2.5 0 0 0 7 4Z"/></svg>;
     case "mutu_ok":
       return <svg {...svgP}><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="m9 13 2 2 4-4"/></svg>;
+    case "log_aktivitas":
+      return <svg {...svgP}><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 10h6M9 14h6M9 18h3"/></svg>;
     case "pengumuman":
       return <svg {...svgP}><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1Z"/><path d="M15 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>;
     default:

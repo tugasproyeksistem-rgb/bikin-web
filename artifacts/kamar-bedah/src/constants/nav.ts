@@ -25,5 +25,6 @@ export const ALL_TABS: Array<{k:string; l:string; roles:Array<"admin"|"perawat">
   {k:"lembur",    l:"Lembur",     roles:["admin","perawat"]},
   {k:"monitoring",l:"Monitoring", roles:["admin","perawat"]},
   {k:"roster_gen", l:"Generator",   roles:["admin"]},
+  {k:"log_aktivitas", l:"Log Aktivitas", roles:["admin"]},
   {k:"arsip",     l:"Arsip",      roles:["admin"]},
 ];
