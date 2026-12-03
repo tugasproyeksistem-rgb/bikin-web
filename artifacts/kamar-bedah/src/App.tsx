@@ -2324,6 +2324,24 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
     }
     return dataUrl;
   };
+  /* Paraf di Excel: ratakan ke latar putih supaya tetap terbaca di Excel tema gelap. Hanya untuk file Excel. */
+  const ratakanParaf = (src:string): Promise<string> => new Promise<string>(res=>{
+    try {
+      const im = new Image();
+      im.onload = ()=>{
+        try {
+          const w = im.naturalWidth||360, h = im.naturalHeight||140;
+          const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+          const cx = cv.getContext("2d");
+          if(!cx){ res(src); return; }
+          cx.fillStyle = "#FFFFFF"; cx.fillRect(0,0,w,h); cx.drawImage(im,0,0,w,h);
+          res(cv.toDataURL("image/png"));
+        } catch { res(src); }
+      };
+      im.onerror = ()=>res(src);
+      im.src = src;
+    } catch { res(src); }
+  });
   const sisipParafKeSheet = async (wb2:any, sh:any, dataUrl:string, cache:Record<string,any>) => {
     let info: any = cache[dataUrl];
     if(!info){
@@ -2331,7 +2349,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
       const ext = jenis==="jpg" ? "jpeg" : jenis;
       const dim = await new Promise<{w:number;h:number}>(res=>{ const im=new Image(); im.onload=()=>res({w:im.naturalWidth||3,h:im.naturalHeight||1}); im.onerror=()=>res({w:3,h:1}); im.src=dataUrl; });
       const skala = Math.min(78/dim.w, 28/dim.h);
-      info = {id: wb2.addImage({base64: dataUrl, extension: ext}), lebar: Math.max(10, Math.round(dim.w*skala)), tinggi: Math.max(10, Math.round(dim.h*skala))};
+      info = {id: wb2.addImage({base64: await ratakanParaf(dataUrl), extension: "png"}), lebar: Math.max(10, Math.round(dim.w*skala)), tinggi: Math.max(10, Math.round(dim.h*skala))};
       cache[dataUrl] = info;
     }
     sh.getColumn(13).width = 13;
@@ -2340,6 +2358,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
       if(typeof sel.value==="string" && sel.value.toLowerCase().indexOf("paraf digital")>=0){
         sel.value = "";
         row.height = 26;
+        sel.fill = {type:"pattern",pattern:"solid",fgColor:{argb:"FFFFFFFF"}};
         sh.addImage(info.id,{
           tl:{col:12+Math.max(0,(96-info.lebar)/2/96), row:(nomor-1)+Math.max(0,(34-info.tinggi)/2/34)},
           ext:{width:info.lebar, height:info.tinggi}
