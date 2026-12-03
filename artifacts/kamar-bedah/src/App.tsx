@@ -2257,9 +2257,9 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
       setC(4,10,"Ambil Jam Lembur",true,true,true,HDR); setC(4,11,"",true,true,true,HDR);
       setC(5,10,"Sisa Jam Lembur",true,true,true,HDR); setC(5,11,"Keterangan",true,true,true,HDR);
       setC(4,12,"Paraf",true,true,true,HDR); setC(5,12,"",true,true,true,HDR);
-      const jmlBaris = Math.max(daftar.length,20);
+      const jmlBaris = daftar.length;
       for(let i=0;i<jmlBaris;i++){
-        const b: string[] = i<daftar.length ? lemburBaris(daftar[i],fDMY,lemburSiaga(jadwalPrw,peg.name,String(daftar[i].tanggalAwal||daftar[i].jadwalDinas||""))) : ["","","","","","","","","","","","",""];
+        const b: string[] = i<daftar.length ? lemburBaris(daftar[i],fDMY,lemburSiaga(jadwalPrw,peg.name,String(daftar[i].tanggalAwal||daftar[i].jadwalDinas||"")),!!peg.paraf) : ["","","","","","","","","","","","",""];
         b.forEach((v:string,c:number)=>setC(6+i,c,v,false,!(c===6||c===11),true,i<daftar.length&&daftar[i].jenisEntri==="ambil"?"FFF4ED":undefined));
       }
       const rt = 6+jmlBaris;
@@ -2527,7 +2527,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
     setC(4,12,"Paraf",true,true,true,HDR); setC(5,12,"",true,true,true,HDR);
     const jmlBaris = daftar.length;
     for(let i=0;i<jmlBaris;i++){
-      const b: string[] = i<daftar.length ? lemburBaris(daftar[i],fDMY,lemburSiaga(jadwalPrw,pg.name,String(daftar[i].tanggalAwal||daftar[i].jadwalDinas||""))) : ["","","","","","","","","","","","",""];
+      const b: string[] = i<daftar.length ? lemburBaris(daftar[i],fDMY,lemburSiaga(jadwalPrw,pg.name,String(daftar[i].tanggalAwal||daftar[i].jadwalDinas||"")),!!pg.paraf) : ["","","","","","","","","","","","",""];
       b.forEach((v:string,c:number)=>setC(6+i,c,v,false,!(c===6||c===11),true,i<daftar.length&&daftar[i].jenisEntri==="ambil"?"FFF4ED":undefined));
     }
     const rt = 6+jmlBaris;
@@ -3304,9 +3304,9 @@ function lemburTotal(daftar: any[]): { kerja: number; ambil: number } {
   });
   return { kerja, ambil };
 }
-function lemburBaris(e: any, fmtTgl: (s: any) => any, siaga?: string): string[] {
+function lemburBaris(e: any, fmtTgl: (s: any) => any, siaga?: string, adaParaf?: boolean): string[] {
   const tgl = String(fmtTgl(String(e.tanggalAwal || e.jadwalDinas || "")) || "");
-  const paraf = String(e.ttd || "");
+  const paraf = (adaParaf && String(e.ttd || "").trim()) ? LEMBUR_PARAF : String(e.ttd || "");
   if (e.jenisEntri === "ambil") {
     const jam = Number(e.jumlahJamAmbil) || 0;
     const ket = (e.jamPengambilan ? "Jam " + e.jamPengambilan + (e.keperluanLembur ? " - " : "") : "") + String(e.keperluanLembur || "");
@@ -3507,7 +3507,7 @@ function PreviewLembur(props: { peg: any; bulan: { ym: string; label: string; da
                       <tbody>
                         {urut.map((e: any, i: number) => (
                           <tr key={e.id || i} style={{ background: e.jenisEntri === "ambil" ? "#FFF4ED" : "#fff" }}>
-                            {lemburBaris(e, fmtTgl, lemburSiaga(jadwal || [], peg.name, String(e.tanggalAwal || e.jadwalDinas || ""))).map((v, c) => <td key={c} style={{ ...LEMBUR_TD, textAlign: c === 6 || c === 11 ? "left" : "center" }}>{c === 12 && e.ttd === LEMBUR_PARAF && peg.paraf ? <img src={peg.paraf} alt="paraf" style={{ height: 30, maxWidth: 90 }} /> : v}</td>)}
+                            {lemburBaris(e, fmtTgl, lemburSiaga(jadwal || [], peg.name, String(e.tanggalAwal || e.jadwalDinas || "")), !!peg.paraf).map((v, c) => <td key={c} style={{ ...LEMBUR_TD, textAlign: c === 6 || c === 11 ? "left" : "center" }}>{c === 12 && e.ttd === LEMBUR_PARAF && peg.paraf ? <img src={peg.paraf} alt="paraf" style={{ height: 30, maxWidth: 90 }} /> : v}</td>)}
                           </tr>
                         ))}
                         <tr>
