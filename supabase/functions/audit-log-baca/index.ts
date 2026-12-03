@@ -1,11 +1,9 @@
-/* audit-log-baca: HANYA membaca audit_log_kamar_bedah di Turso.
-   Dijaga header x-proxy-secret (sama dengan PROXY_SHARED_SECRET dropbox-proxy).
-   Secret TURSO_URL dan TURSO_TOKEN sama dengan yang dipakai turso-audit-proxy. */
-import { createClient } from "npm:@libsql/client";
-
+/* audit-log-baca: HANYA membaca audit_log_kamar_bedah di Turso (lewat API HTTP).
+   Dijaga header x-proxy-secret (PROXY_SHARED_SECRET). */
 const PROXY_SHARED_SECRET = Deno.env.get("PROXY_SHARED_SECRET") ?? "";
 const ALLOWED_ORIGIN = Deno.env.get("ALLOWED_ORIGIN") ?? "*";
-const TURSO = createClient({ url: Deno.env.get("TURSO_URL")!, authToken: Deno.env.get("TURSO_TOKEN")! });
+const TURSO_BASE = (Deno.env.get("TURSO_URL") ?? "").trim().replace(/^libsql:\/\//, "https://").replace(/\/+$/, "");
+const TURSO_TOKEN = (Deno.env.get("TURSO_TOKEN") ?? "").trim();
 
 const cors = {
   "Access-Control-Allow-Origin": ALLOWED_ORIGIN,
@@ -14,6 +12,25 @@ const cors = {
 };
 const json = (o: unknown, status = 200) =>
   new Response(JSON.stringify(o), { status, headers: { ...cors, "Content-Type": "application/json" } });
+const bersih = (e: unknown) =>
+  String((e as any)?.message ?? e).replace(/eyJ[\w.-]+/g, "***").replace(/(libsql|https):\/\/\S+/g, "***").slice(0, 200);
+
+/* Panggil API HTTP Turso langsung (tanpa library). Semua argumen dikirim sebagai teks. */
+async function turso(sql: string, args: string[] = []) {
+  const res = await fetch(TURSO_BASE + "/v2/pipeline", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + TURSO_TOKEN, "Content-Type": "application/json" },
+    body: JSON.stringify({ requests: [
+      { type: "execute", stmt: { sql, args: args.map((v) => ({ type: "text", value: v })) } },
+      { type: "close" },
+    ] }),
+  });
+  const j: any = await res.json().catch(() => null);
+  if (!res.ok) throw new Error("Turso HTTP " + res.status + ": " + bersih(JSON.stringify(j)));
+  const r = j && j.results && j.results[0];
+  if (!r || r.type !== "ok") throw new Error("Turso: " + bersih(r && r.error && r.error.message));
+  return r.response.result;
+}
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -23,19 +40,22 @@ Deno.serve(async (req) => {
     const b: any = await req.json().catch(() => ({}));
     const limit = Math.min(Math.max(parseInt(b.limit) || 200, 1), 500);
     const w: string[] = [];
-    const args: any[] = [];
+    const args: string[] = [];
     if (b.kategori) { w.push("kategori = ?"); args.push(String(b.kategori)); }
     if (b.operator) { w.push("operator = ?"); args.push(String(b.operator)); }
     const sql = "SELECT id, waktu, kategori, operator, aksi, detail FROM audit_log_kamar_bedah"
-      + (w.length ? " WHERE " + w.join(" AND ") : "") + " ORDER BY rowid DESC LIMIT ?";
-    args.push(limit);
-    const r = await TURSO.execute({ sql, args });
-    const rows = r.rows.map((x: any) => ({
-      id: String(x.id ?? ""), waktu: String(x.waktu ?? ""), kategori: String(x.kategori ?? ""),
-      operator: String(x.operator ?? ""), aksi: String(x.aksi ?? ""), detail: String(x.detail ?? ""),
-    }));
+      + (w.length ? " WHERE " + w.join(" AND ") : "") + " ORDER BY rowid DESC LIMIT " + limit;
+    const r: any = await turso(sql, args);
+    const nama: string[] = (r.cols || []).map((c: any) => c.name);
+    const rows = (r.rows || []).map((row: any[]) => {
+      const o: any = {};
+      nama.forEach((n, i) => { const c = row[i]; o[n] = c && c.value != null ? String(c.value) : ""; });
+      return o;
+    });
     return json({ ok: true, rows });
-  } catch (_e) {
-    return json({ ok: false, msg: "Gagal membaca log" }, 500);
+  } catch (e) {
+    const p = bersih(e);
+    console.error("[audit-log-baca]", p);
+    return json({ ok: false, msg: "Gagal membaca log", pesan: p }, 500);
   }
 });
