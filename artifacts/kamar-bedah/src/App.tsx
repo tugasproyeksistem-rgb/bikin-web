@@ -2525,7 +2525,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
     setC(4,10,"Ambil Jam Lembur",true,true,true,HDR); setC(4,11,"",true,true,true,HDR);
     setC(5,10,"Sisa Jam Lembur",true,true,true,HDR); setC(5,11,"Keterangan",true,true,true,HDR);
     setC(4,12,"Paraf",true,true,true,HDR); setC(5,12,"",true,true,true,HDR);
-    const jmlBaris = Math.max(daftar.length,20);
+    const jmlBaris = daftar.length;
     for(let i=0;i<jmlBaris;i++){
       const b: string[] = i<daftar.length ? lemburBaris(daftar[i],fDMY,lemburSiaga(jadwalPrw,pg.name,String(daftar[i].tanggalAwal||daftar[i].jadwalDinas||""))) : ["","","","","","","","","","","","",""];
       b.forEach((v:string,c:number)=>setC(6+i,c,v,false,!(c===6||c===11),true,i<daftar.length&&daftar[i].jenisEntri==="ambil"?"FFF4ED":undefined));
