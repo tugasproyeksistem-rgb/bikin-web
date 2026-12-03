@@ -1693,7 +1693,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
     if (isSubmittingAbsenRef.current) return;
     isSubmittingAbsenRef.current = true;
     const src0 = formOverride || rowForm;
-    const src = (!editRow && peg && peg.paraf && !String(src0.ttd||"").trim()) ? {...src0, ttd: LEMBUR_PARAF} : src0;
+    const src = (peg && peg.paraf && !String(src0.ttd||"").trim()) ? {...src0, ttd: LEMBUR_PARAF} : src0;
     const jenis = src.jenisEntri || "kerja";
     /* UPDATE: Tanggal Awal Lembur & Jam Absen Masuk TIDAK WAJIB diisi saat simpan —
        boleh kosong dan diisi belakangan (sewaktu-waktu lewat Edit). Baris tetap
@@ -2927,7 +2927,7 @@ function ViewLembur({lemburPegawai, setLemburPegawai, lemburData, setLemburData,
                     </LF>
                     {(rowForm.jenisEntri||"kerja")!=="ambil" && (<LF label="Transportasi (opsional)"><input style={iS} placeholder="cth: 25000 atau Ojek online (kosongkan jika tidak ada)" value={rowForm.transportasi||""} onChange={e=>setRowForm((p:any)=>({...p,transportasi:e.target.value}))}/></LF>)}
                     {peg && !peg.paraf && (<div style={{gridColumn:"1 / -1",fontSize:12,color:"#92400e",background:"#FEF3C7",borderRadius:8,padding:"8px 12px",fontWeight:600,lineHeight:"1.4"}}><IkPeringatan size={15} strokeWidth={2.2} style={{verticalAlign:"-2px",marginRight:6}}/>Paraf digital belum dibuat. Buat dulu di Data Pegawai Lembur (tombol Buat Paraf), supaya tanda tangan terpasang otomatis saat baris disimpan.</div>)}
-                    {peg && peg.paraf && (<LF label="Paraf Digital"><div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}><img src={peg.paraf} alt="paraf" style={{height:44,maxWidth:140,background:"#fff",border:"1px solid #CBD5E1",borderRadius:8,padding:2}}/>{(!editRow || rowForm.ttd===LEMBUR_PARAF) && <span style={{fontSize:12,fontWeight:700,color:C.s}}>✓ Terpasang otomatis</span>}</div></LF>)}
+                    {peg && peg.paraf && (<LF label="Paraf Digital"><div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}><img src={peg.paraf} alt="paraf" style={{height:44,maxWidth:140,background:"#fff",border:"1px solid #CBD5E1",borderRadius:8,padding:2}}/>{(!String(rowForm.ttd||"").trim() || rowForm.ttd===LEMBUR_PARAF) && <span style={{fontSize:12,fontWeight:700,color:C.s}}>✓ Terpasang otomatis</span>}</div></LF>)}
                     
                   </div>
                   <div style={{display:"flex",gap:10,marginTop:8}}>
