@@ -1,0 +1,40 @@
+name: Backup database harian
+on:
+  schedule:
+    - cron: "0 20 * * *"   # 03:00 WIB
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: backup-database
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Dump database
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          docker run --rm -e DB_URL postgres:18 sh -c 'pg_dump "$DB_URL" --format=custom --no-owner --no-privileges --schema=public' > dump.bin
+          test -s dump.bin
+          head -c 5 dump.bin | grep -q PGDMP
+          ls -l dump.bin | awk '{print "ukuran dump:", $5}'
+      - name: Enkripsi
+        env:
+          P: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          NAMA="kamar-bedah-$(TZ=Asia/Jakarta date +%Y%m%d-%H%M).dump.gpg"
+          echo "NAMA=$NAMA" >> "$GITHUB_ENV"
+          printf %s "$P" | gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --symmetric --cipher-algo AES256 --compress-algo none -o "$NAMA" dump.bin
+          rm -f dump.bin
+          ls -l "$NAMA" | awk '{print "ukuran terenkripsi:", $5}'
+      - name: Kirim ke Dropbox
+        env:
+          S: ${{ secrets.BACKUP_UPLOAD_SECRET }}
+        run: |
+          code=$(curl -s -o resp.json -w "%{http_code}" --max-time 300 -X POST "https://ezwgnpdtzcabxmimovbp.supabase.co/functions/v1/backup-simpan" -H "x-backup-secret: $S" -H "x-file-name: $NAMA" -H "Content-Type: application/octet-stream" --data-binary "@$NAMA")
+          echo "status: $code"
+          head -c 300 resp.json; echo
+          [ "$code" = "200" ]
